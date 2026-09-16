@@ -1236,6 +1236,7 @@
   </section>
 
 </main>
+
 <div class="crop-modal" id="cropModal">
   <div class="crop-modal-inner">
     <div class="crop-stage" id="cropStage">
@@ -1254,6 +1255,7 @@
     </div>
   </div>
 </div>
+
 <script>
 (() => {
   const DEFAULT_SETTINGS = {
@@ -1736,10 +1738,12 @@
 
       if (!selected) return;
       const { data, endpoint } = selected;
+      const batchId = data.id || data.batchId;
 
       // use the finished batch when the api returns it.
       if (Array.isArray(data.items)) {
         data.items.forEach(fresh => {
+          if (batchId) fresh._batchId = batchId;
           const idx = state.queueItems.findIndex(i => i.id === fresh.id);
           if (idx === -1) state.queueItems.push(fresh);
           else state.queueItems[idx] = fresh;
@@ -1748,7 +1752,6 @@
         if (data.items.every(i => i.status === "done" || i.status === "error")) return;
       }
 
-      const batchId = data.id || data.batchId;
       if (batchId) pollBatch(batchId, endpoint);
     } catch (err) {
       if (state.settings.debug) console.error("[toko] submit failed", err);
@@ -1766,6 +1769,7 @@
         if (batch.error) { clearInterval(interval); state.activeBatches.delete(batchId); return; }
 
         batch.items.forEach(fresh => {
+          fresh._batchId = batchId;
           const idx = state.queueItems.findIndex(i => i.id === fresh.id);
 
           if (idx === -1) {
@@ -1775,8 +1779,11 @@
           }
         });
 
+        // only drop this batch's own stale items (e.g. a playlist entry
+        // that got expanded into child items server-side). leave items
+        // belonging to other in-flight batches alone.
         state.queueItems = state.queueItems.filter(item =>
-          batch.items.some(batchItem => batchItem.id === item.id)
+          item._batchId !== batchId || batch.items.some(batchItem => batchItem.id === item.id)
         );
         renderAll();
 
@@ -2123,7 +2130,7 @@
     const ext = options.format && options.format !== "keep" ? options.format : originalExt;
     const inputName = `input.${originalExt}`;
     const outputName = `output.${ext}`;
-    const advanced = (options.format && options.format !== "keep") || options.cropRect !== "none" || !!options.compressTargetMB;
+    const advanced = (options.format && options.format !== "keep") || !!options.cropRect || !!options.compressTargetMB;
 
     const onProgressEvent = ({ progress }) => onProgress?.(Math.min(100, Math.round(progress * 100)));
     ffmpeg.on("progress", onProgressEvent);
@@ -2189,9 +2196,19 @@
         compressTargetMB: remuxCompressToggle.checked ? Number(remuxCompressSize.value) || null : null,
       };
 
+      const etaGuess = estimateRemuxEta(remuxSelected);
+      let start = null;
+
       try {
         const { blob, name } = await processLocally(remuxSelected, options, (pct) => {
-          remuxHint.textContent = `processing... ${pct}%`;
+          if (start === null) start = performance.now();
+          if (pct <= 0) {
+            remuxHint.textContent = `processing... 0% · ~${formatEta(etaGuess)} left`;
+            return;
+          }
+          const elapsed = (performance.now() - start) / 1000;
+          const correctedEta = (elapsed / pct) * (100 - pct);
+          remuxHint.textContent = `processing... ${pct}% · ~${formatEta(correctedEta)} left`;
         });
 
         const url = URL.createObjectURL(blob);
