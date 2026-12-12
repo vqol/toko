@@ -1,4 +1,5 @@
 const ytdlp = require("./ytdlp");
+const innertube = require("./innertube");
 
 const VIDEO_ID_RE = /^[\w-]{11}$/;
 const PLAYLIST_ID_RE = /^[\w-]{10,64}$/;
@@ -56,12 +57,25 @@ async function extract(url, options = {}) {
       limit: options.playlistLimit,
     });
   }
-  return ytdlp.extract(`https://www.youtube.com/watch?v=${videoId}`, "youtube", options);
+  const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  // youtube's own api first, like cobalt. yt-dlp if that doesn't work out.
+  try {
+    return await innertube.extract(videoId, watchUrl, options);
+  } catch (error) {
+    if (error instanceof innertube.ContentError) throw error;
+    try {
+      return await ytdlp.extract(watchUrl, "youtube", options);
+    } catch (fallbackError) {
+      fallbackError.message = `${fallbackError.message} (youtube api: ${error.message})`;
+      throw fallbackError;
+    }
+  }
 }
 
 async function download(sourceUrl, formatId, mediaType, options) {
   const videoId = getVideoId(sourceUrl);
   if (!videoId) throw new Error("not a youtube video link");
+  if (innertube.isInnertubeFormat(formatId)) return innertube.download(videoId, formatId, options);
   return ytdlp.download(`https://www.youtube.com/watch?v=${videoId}`, "youtube", formatId, mediaType, options);
 }
 

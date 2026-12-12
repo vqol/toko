@@ -7,6 +7,7 @@ export const RELEASES = [
     image: null,
     changes: [
       "brand new interface: one simple dark look, a box made for lists of links, thumbnails, and progress bars for every download",
+      "youtube downloads go through youtube's own api now: faster, and no more \"sign in to confirm you're not a bot\" for most videos",
       "media and audio-only modes right in the link box, so getting just the sound is one tap",
       "themes are gone. there's one look now, and it's the good one",
       "one-click downloads: the best quality starts saving right away, other qualities are a click away",

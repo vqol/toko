@@ -98,3 +98,27 @@ test("raw yt-dlp errors become readable", () => {
   assert.match(friendlyError(new Error("ERROR: Private video")).error, /private|log/);
   assert.equal(typeof friendlyError(new Error("something odd")).error, "string");
 });
+
+test("youtube api streams become h264 + aac formats", () => {
+  const { toFormats, isInnertubeFormat } = require("../server/extractors/innertube");
+  const stream = (itag, extra) => ({ itag, url: "https://x.googlevideo.com/videoplayback", content_length: "1000", bitrate: 1, ...extra });
+  const info = {
+    streaming_data: {
+      adaptive_formats: [
+        stream(137, { has_video: true, mime_type: 'video/mp4; codecs="avc1.640028"', width: 1920, height: 1080, fps: 30, bitrate: 4e6 }),
+        stream(248, { has_video: true, mime_type: 'video/webm; codecs="vp9"', width: 1920, height: 1080, bitrate: 3e6 }),
+        stream(136, { has_video: true, mime_type: 'video/mp4; codecs="avc1.4d401f"', width: 1280, height: 720, fps: 60, bitrate: 2e6 }),
+        stream(140, { has_audio: true, mime_type: 'audio/mp4; codecs="mp4a.40.2"', bitrate: 130000, audio_track: { id: "en" }, is_original: true }),
+        stream(141, { has_audio: true, mime_type: 'audio/mp4; codecs="mp4a.40.2"', bitrate: 256000, audio_track: { id: "de" }, is_original: false }),
+      ],
+    },
+  };
+  const formats = toFormats(info, "https://youtu.be/x");
+  assert.deepEqual(formats.map((f) => f.id), ["it-137-140", "it-136-140", "it-a-140"]);
+  assert.equal(formats[1].quality, "720p60");
+  assert.equal(formats[0].filesize, 2000);
+  assert.deepEqual(toFormats(info, "u", { quality: "720" }).map((f) => f.id), ["it-136-140", "it-a-140"]);
+  assert.deepEqual(toFormats(info, "u", { quality: "audio" }).map((f) => f.id), ["it-a-140"]);
+  assert.ok(isInnertubeFormat("it-137-140") && isInnertubeFormat("it-a-140"));
+  assert.ok(!isInnertubeFormat("137+140") && !isInnertubeFormat("it-a-x"));
+});

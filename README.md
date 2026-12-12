@@ -35,10 +35,13 @@ open <http://localhost:3000>. needs node 20 or newer.
 
 ## vercel deployment
 
-youtube may block vercel's server ip. browser cookies do not work in a
-serverless function.
+youtube videos go through youtube's own api first (the ios client, h264 up
+to 1080p plus aac, downloaded in ranged chunks and merged with ffmpeg). it
+needs no cookies and usually works from server ips. playlists, and anything
+the api refuses, fall back to yt-dlp, which youtube may block on vercel's ip.
+browser cookies do not work in a serverless function.
 
-set these private environment variables:
+for the yt-dlp fallback, set these private environment variables:
 
 ```text
 TOKO_YTDLP_COOKIES_BASE64=<your cookie export>

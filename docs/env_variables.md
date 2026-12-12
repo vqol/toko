@@ -4,6 +4,8 @@ everything is optional. set them in `.env`-style private variables on your host,
 
 ## youtube and other services
 
+youtube videos use youtube's own api first and need none of these. they apply to yt-dlp: every other service, youtube playlists, and youtube videos the api refuses.
+
 | variable | what it does |
 | --- | --- |
 | `TOKO_YTDLP_COOKIES_BASE64` | base64 of a netscape-format cookie export. fixes youtube's "sign in to confirm you're not a bot" on server ips. |

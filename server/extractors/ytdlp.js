@@ -483,7 +483,7 @@ async function download(url, source, formatId, mediaType, options = {}) {
     "--downloader",
     "ffmpeg",
     "--downloader-args",
-    "ffmpeg_o:-f mp4 -movflags frag_keyframe+empty_moov",
+    "ffmpeg_o:-f mp4 -movflags empty_moov+default_base_moof -frag_duration 2000000",
     "--no-part",
     "--no-continue",
     "--playlist-items",
@@ -500,4 +500,4 @@ async function download(url, source, formatId, mediaType, options = {}) {
   }
 }
 
-module.exports = { extract, extractPlaylist, download, toFormats, selectorFor, validQuality };
+module.exports = { extract, extractPlaylist, download, toFormats, selectorFor, validQuality, ffmpegPath };
