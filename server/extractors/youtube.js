@@ -53,9 +53,14 @@ async function extract(url, options = {}) {
   if (!videoId) {
     const list = getPlaylistId(url);
     if (!list) throw new Error("not a youtube link");
-    return ytdlp.extractPlaylist(`https://www.youtube.com/playlist?list=${list}`, "youtube", {
-      limit: options.playlistLimit,
-    });
+    const limit = options.playlistLimit;
+    // mixes and some album lists aren't viewable through the api; yt-dlp can.
+    try {
+      return await innertube.extractPlaylist(list, { limit });
+    } catch (error) {
+      if (error instanceof innertube.ContentError) throw error;
+      return ytdlp.extractPlaylist(`https://www.youtube.com/playlist?list=${list}`, "youtube", { limit });
+    }
   }
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
   // youtube's own api first, like cobalt. yt-dlp if that doesn't work out.

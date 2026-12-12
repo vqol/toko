@@ -333,4 +333,63 @@ async function download(videoId, formatId, options = {}) {
   });
 }
 
-module.exports = { extract, download, isInnertubeFormat, ContentError, toFormats };
+const VIDEO_ID_RE = /^[\w-]{11}$/;
+const MAX_PLAYLIST_PAGES = 30;
+
+// one page of a playlist: its video ids, in order, and the next page's token.
+function scanPlaylistPage(data) {
+  const page = { ids: [], token: null };
+  (function walk(node) {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) return node.forEach(walk);
+    const lockup = node.lockupViewModel;
+    const id =
+      node.playlistVideoRenderer?.videoId ||
+      node.videoWithContextRenderer?.videoId ||
+      (lockup?.contentType === "LOCKUP_CONTENT_TYPE_VIDEO" ? lockup.contentId : null);
+    if (typeof id === "string" && VIDEO_ID_RE.test(id)) page.ids.push(id);
+    const token = node.continuationCommand?.token || node.nextContinuationData?.continuation;
+    if (typeof token === "string") page.token = token;
+    for (const value of Object.values(node)) walk(value);
+  })(data);
+  return page;
+}
+
+// playlists through the mobile web client: the desktop layout stops after
+// the first hundred videos, mobile pages through all of them.
+async function extractPlaylist(listId, { limit = 50 } = {}) {
+  const yt = await getClient();
+  const browse = async (body) => {
+    try {
+      return (await yt.actions.execute("/browse", { ...body, client: "MWEB" })).data || {};
+    } catch (error) {
+      throw new Error(`youtube api: ${error?.message || error}`);
+    }
+  };
+
+  const first = await browse({ browseId: `VL${listId}` });
+  const alert = (first.alerts || []).map((item) => item.alertRenderer).find((item) => item?.type === "ERROR");
+  if (alert) {
+    const text = (alert.text?.runs || []).map((run) => run.text).join("") || alert.text?.simpleText || "";
+    if (/does not exist|private|unavailable/i.test(text)) throw new ContentError("this playlist is private or doesn't exist");
+    throw new Error(`youtube api: ${text || "playlist error"}`);
+  }
+
+  const ids = [];
+  const add = (page) => page.ids.forEach((id) => !ids.includes(id) && ids.push(id));
+  let page = scanPlaylistPage(first);
+  add(page);
+  for (let pages = 1; ids.length < limit && page.token && pages < MAX_PLAYLIST_PAGES; pages += 1) {
+    page = scanPlaylistPage(await browse({ continuation: page.token }));
+    add(page);
+  }
+  if (!ids.length) throw new Error("youtube api: no videos in this playlist");
+
+  const title =
+    first.metadata?.playlistMetadataRenderer?.title ||
+    first.microformat?.microformatDataRenderer?.title?.replace(/\s*-\s*youtube$/i, "") ||
+    "playlist";
+  return { title, playlist: ids.slice(0, limit).map((id) => ({ url: `https://www.youtube.com/watch?v=${id}` })) };
+}
+
+module.exports = { extract, extractPlaylist, scanPlaylistPage, download, isInnertubeFormat, ContentError, toFormats };

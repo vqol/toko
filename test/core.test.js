@@ -122,3 +122,17 @@ test("youtube api streams become h264 + aac formats", () => {
   assert.ok(isInnertubeFormat("it-137-140") && isInnertubeFormat("it-a-140"));
   assert.ok(!isInnertubeFormat("137+140") && !isInnertubeFormat("it-a-x"));
 });
+
+test("youtube playlist pages yield video ids and the next token", () => {
+  const { scanPlaylistPage } = require("../server/extractors/innertube");
+  const page = scanPlaylistPage({
+    contents: [
+      { lockupViewModel: { contentType: "LOCKUP_CONTENT_TYPE_VIDEO", contentId: "dQw4w9WgXcQ" } },
+      { lockupViewModel: { contentType: "LOCKUP_CONTENT_TYPE_PLAYLIST", contentId: "PLabc" } },
+      { playlistVideoRenderer: { videoId: "jNQXAC9IVRw" } },
+      { playlistVideoRenderer: { videoId: "not-an-id" } },
+      { continuationItemViewModel: { continuationCommand: { token: "next" } } },
+    ],
+  });
+  assert.deepEqual(page, { ids: ["dQw4w9WgXcQ", "jNQXAC9IVRw"], token: "next" });
+});

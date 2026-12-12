@@ -37,8 +37,9 @@ open <http://localhost:3000>. needs node 20 or newer.
 
 youtube videos go through youtube's own api first (the ios client, h264 up
 to 1080p plus aac, downloaded in ranged chunks and merged with ffmpeg). it
-needs no cookies and usually works from server ips. playlists, and anything
-the api refuses, fall back to yt-dlp, which youtube may block on vercel's ip.
+falls back to the visionos client when ios gets the bot check. playlists use
+the same api. it needs no cookies and works from server ips. anything the api
+refuses falls back to yt-dlp, which youtube may block on vercel's ip.
 browser cookies do not work in a serverless function.
 
 for the yt-dlp fallback, set these private environment variables:

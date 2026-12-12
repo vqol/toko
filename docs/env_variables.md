@@ -4,7 +4,7 @@ everything is optional. set them in `.env`-style private variables on your host,
 
 ## youtube and other services
 
-youtube videos use youtube's own api first and need none of these. they apply to yt-dlp: every other service, youtube playlists, and youtube videos the api refuses.
+youtube videos use youtube's own api first and need none of these. they apply to yt-dlp: every other service, and youtube links the api refuses (mixes, for example).
 
 | variable | what it does |
 | --- | --- |
