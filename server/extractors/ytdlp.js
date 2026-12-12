@@ -1,131 +1,149 @@
 const { spawn } = require("child_process");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { PassThrough } = require("stream");
-const ytdlpPackage = require("youtube-dl-exec");
-const bundledFfmpeg = require("ffmpeg-static");
 
-const ytdlpDirectory = path.dirname(ytdlpPackage.constants.YOUTUBE_DL_PATH);
-const bundledYtdlpCandidates = [
-  process.platform === "linux" ? path.join(ytdlpDirectory, "yt-dlp_linux") : null,
-  ytdlpPackage.constants.YOUTUBE_DL_PATH,
-].filter(Boolean);
-const bundledYtdlp = bundledYtdlpCandidates.find((candidate) => fs.existsSync(candidate));
-const executable = process.env.TOKO_YTDLP_PATH || bundledYtdlp || "yt-dlp";
-const ffmpegPath = process.env.TOKO_FFMPEG_PATH || bundledFfmpeg;
-const configuredTimeout = Number(process.env.TOKO_YTDLP_TIMEOUT_MS || 45000);
-const ytdlpTimeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0
-  ? configuredTimeout
-  : 45000;
-const runtimeCookieFile = "/tmp/toko-ytdlp-cookies.txt";
-
-function getCookieFile() {
-  const configuredFile = process.env.TOKO_YTDLP_COOKIES;
-  if (configuredFile && fs.existsSync(configuredFile)) return configuredFile;
-
-  const cookieContents = process.env.TOKO_YTDLP_COOKIES_CONTENT;
-  const cookieBase64 = process.env.TOKO_YTDLP_COOKIES_BASE64;
-  if (!cookieContents && !cookieBase64) return null;
-
+function resolveBundledYtdlp() {
   try {
-    const contents = cookieBase64
-      ? Buffer.from(cookieBase64, "base64").toString("utf8")
-      : cookieContents;
-    if (!contents || !contents.includes("youtube.com")) return null;
-    fs.writeFileSync(runtimeCookieFile, contents, { mode: 0o600 });
-    return runtimeCookieFile;
+    const { constants } = require("youtube-dl-exec");
+    const directory = path.dirname(constants.YOUTUBE_DL_PATH);
+    const candidates = [
+      process.platform === "linux" ? path.join(directory, "yt-dlp_linux") : null,
+      constants.YOUTUBE_DL_PATH,
+    ].filter(Boolean);
+    return candidates.find((candidate) => fs.existsSync(candidate)) || null;
   } catch {
     return null;
   }
 }
 
-function formatYtdlpError(errorText) {
-  if (!/sign in to confirm|not a bot|confirm you're not a bot/i.test(errorText)) {
-    return errorText;
+function resolveBundledFfmpeg() {
+  try {
+    const bundled = require("ffmpeg-static");
+    return bundled && fs.existsSync(bundled) ? bundled : null;
+  } catch {
+    return null;
   }
-
-  const deploymentHint = process.env.VERCEL
-    ? "YouTube rejected the Vercel server IP. Configure TOKO_YTDLP_COOKIES_CONTENT (or TOKO_YTDLP_COOKIES_BASE64) with a fresh Netscape cookie export and TOKO_YTDLP_PROXY using the same egress network, then redeploy. TOKO_YTDLP_BROWSER cannot work in a Vercel serverless function."
-    : "YouTube rejected this request. Use a fresh cookie export from the same browser and network, or configure TOKO_YTDLP_PROXY.";
-  return `${errorText}\n\n${deploymentHint}`;
 }
 
-function commonArgs({ youtube = false, tiktok = false, playlist = false } = {}) {
-  const args = ["--no-warnings", "--no-check-formats", "--force-ipv4"];
-  if (!playlist) args.unshift("--no-playlist");
+const executable = process.env.TOKO_YTDLP_PATH || resolveBundledYtdlp() || "yt-dlp";
+const ffmpegPath = process.env.TOKO_FFMPEG_PATH || resolveBundledFfmpeg();
 
-  if (ffmpegPath) {
-    args.push("--ffmpeg-location", ffmpegPath);
+const configuredTimeout = Number(process.env.TOKO_YTDLP_TIMEOUT_MS || 45000);
+// how long yt-dlp may take to return metadata or the first media bytes.
+const startupTimeoutMs = Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 45000;
+// a running download is killed if no bytes arrive for this long.
+const idleTimeoutMs = 60000;
+
+const runtimeCookieFile = path.join(os.tmpdir(), "toko-ytdlp-cookies.txt");
+let cookieFileCache;
+
+function getCookieFile() {
+  if (cookieFileCache !== undefined) return cookieFileCache;
+  cookieFileCache = null;
+
+  const configuredFile = process.env.TOKO_YTDLP_COOKIES;
+  if (configuredFile && fs.existsSync(configuredFile)) {
+    cookieFileCache = configuredFile;
+    return cookieFileCache;
   }
 
-  // The bundled yt-dlp binary does not ship with curl_cffi impersonation
-  // targets. Passing the old default (`chrome`) makes yt-dlp fail before it
-  // can inspect TikTok URLs. Only opt into impersonation when the deployment
-  // explicitly provides a target and its matching dependency.
-  if (tiktok && process.env.TOKO_YTDLP_IMPERSONATE && process.env.TOKO_YTDLP_IMPERSONATE !== "false") {
-    args.push("--impersonate", process.env.TOKO_YTDLP_IMPERSONATE);
+  const cookieContents = process.env.TOKO_YTDLP_COOKIES_CONTENT;
+  const cookieBase64 = process.env.TOKO_YTDLP_COOKIES_BASE64;
+  if (!cookieContents && !cookieBase64) return cookieFileCache;
+
+  try {
+    const contents = cookieBase64 ? Buffer.from(cookieBase64, "base64").toString("utf8") : cookieContents;
+    if (contents && /^\S+\t(TRUE|FALSE)\t/m.test(contents)) {
+      fs.writeFileSync(runtimeCookieFile, contents, { mode: 0o600 });
+      cookieFileCache = runtimeCookieFile;
+    }
+  } catch {
+    cookieFileCache = null;
+  }
+  return cookieFileCache;
+}
+
+function formatYtdlpError(errorText) {
+  const cleaned = errorText
+    .split("\n")
+    .filter((line) => line.trim() && !/^WARNING:/.test(line))
+    .slice(-6)
+    .join("\n");
+  if (!/sign in to confirm|not a bot/i.test(cleaned)) return cleaned;
+  const hint = process.env.VERCEL
+    ? "operator hint: youtube rejected the vercel ip. set TOKO_YTDLP_COOKIES_BASE64 and TOKO_YTDLP_PROXY (same network as the cookies), then redeploy."
+    : "operator hint: export fresh youtube cookies or set TOKO_YTDLP_PROXY.";
+  return `${cleaned}\n\n${hint}`;
+}
+
+function commonArgs({ source, playlist = false } = {}) {
+  const args = ["--ignore-config", "--no-warnings", "--no-check-formats", "--force-ipv4", "--no-progress"];
+  if (!playlist) args.push("--no-playlist");
+  if (ffmpegPath) args.push("--ffmpeg-location", ffmpegPath);
+
+  // only opt into impersonation when the deployment asks for it: the bundled
+  // binary may not ship curl_cffi, and asking for it then fails every request.
+  const impersonate = process.env.TOKO_YTDLP_IMPERSONATE;
+  if (source === "tiktok" && impersonate && impersonate !== "false") {
+    args.push("--impersonate", impersonate);
   }
 
-  if (youtube) {
-    args.push("--js-runtimes", `${process.env.TOKO_YTDLP_JS_RUNTIME || "node"}`);
+  if (source === "youtube") {
+    args.push("--js-runtimes", process.env.TOKO_YTDLP_JS_RUNTIME || "node");
     args.push("--remote-components", "ejs:github");
   }
 
-  // vercel has no local browser profile.
+  // serverless functions have no browser profile to read.
   if (process.env.TOKO_YTDLP_BROWSER && !process.env.VERCEL) {
     args.push("--cookies-from-browser", process.env.TOKO_YTDLP_BROWSER);
   }
   const cookieFile = getCookieFile();
-  if (cookieFile) {
-    args.push("--cookies", cookieFile);
-  }
-  if (process.env.TOKO_YTDLP_PROXY) {
-    args.push("--proxy", process.env.TOKO_YTDLP_PROXY);
-  }
+  if (cookieFile) args.push("--cookies", cookieFile);
+  if (process.env.TOKO_YTDLP_PROXY) args.push("--proxy", process.env.TOKO_YTDLP_PROXY);
 
   return args;
 }
 
-function run(args, { collectStdout = true } = {}) {
+function notFoundError() {
+  return new Error(`yt-dlp was not found. install it or set TOKO_YTDLP_PATH (tried ${executable})`);
+}
+
+// run yt-dlp to completion and collect stdout.
+function run(args) {
   return new Promise((resolve, reject) => {
     const child = spawn(executable, args, { stdio: ["ignore", "pipe", "pipe"] });
     const stdout = [];
     const stderr = [];
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      fn(value);
+    };
     const timeout = setTimeout(() => {
-      child.kill("SIGTERM");
-      reject(new Error(`yt-dlp timed out after ${Math.ceil(ytdlpTimeoutMs / 1000)}s`));
-    }, ytdlpTimeoutMs);
+      child.kill("SIGKILL");
+      finish(reject, new Error(`yt-dlp timed out after ${Math.ceil(startupTimeoutMs / 1000)}s`));
+    }, startupTimeoutMs);
 
-    child.stdout.on("data", (chunk) => {
-      if (collectStdout) stdout.push(chunk);
-    });
+    child.stdout.on("data", (chunk) => stdout.push(chunk));
     child.stderr.on("data", (chunk) => stderr.push(chunk));
-    child.on("error", (error) => {
-      clearTimeout(timeout);
-      if (error.code === "ENOENT") {
-        reject(new Error(`yt-dlp was not found. Install it or set TOKO_YTDLP_PATH (${executable})`));
-      } else {
-        reject(error);
-      }
-    });
+    child.on("error", (error) => finish(reject, error.code === "ENOENT" ? notFoundError() : error));
     child.on("close", (code, signal) => {
-      clearTimeout(timeout);
-      const errorText = Buffer.concat(stderr).toString("utf8").trim();
       if (code !== 0) {
-        reject(new Error(formatYtdlpError(errorText.split("\n").slice(-8).join("\n") || `yt-dlp exited with ${code || signal}`)));
+        const text = Buffer.concat(stderr).toString("utf8").trim();
+        finish(reject, new Error(formatYtdlpError(text) || `yt-dlp exited with ${code ?? signal}`));
         return;
       }
-      resolve({ stdout: Buffer.concat(stdout), stderr: errorText });
+      finish(resolve, Buffer.concat(stdout));
     });
   });
 }
 
-function errorFromStderr(stderr, code, signal) {
-  const errorText = Buffer.concat(stderr).toString("utf8").trim();
-  return new Error(formatYtdlpError(errorText.split("\n").slice(-8).join("\n") || `yt-dlp exited with ${code || signal}`));
-}
-
-// stream output as it arrives so the browser can start downloading at once.
+// start yt-dlp and resolve with a stream once the first bytes arrive, so
+// errors before that point can still be returned as json.
 function stream(args) {
   return new Promise((resolve, reject) => {
     const child = spawn(executable, args, { stdio: ["ignore", "pipe", "pipe"] });
@@ -133,19 +151,16 @@ function stream(args) {
     const stderr = [];
     let started = false;
     let settled = false;
-    const timeout = setTimeout(() => {
-      const error = new Error(`yt-dlp timed out after ${Math.ceil(ytdlpTimeoutMs / 1000)}s`);
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
-      fail(error);
-    }, ytdlpTimeoutMs);
+    let idleTimer = null;
 
-    // prevent an unhandled stream error during startup.
-    output.on("error", () => {});
-
-    child.stdout.pipe(output);
-    child.stderr.on("data", (chunk) => stderr.push(chunk));
+    const kill = () => {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    };
 
     const fail = (error) => {
+      clearTimeout(startupTimer);
+      clearTimeout(idleTimer);
+      kill();
       if (!settled) {
         settled = true;
         reject(error);
@@ -154,208 +169,313 @@ function stream(args) {
       }
     };
 
-    child.stdout.once("data", () => {
-      started = true;
-      if (!settled) {
-        settled = true;
-        resolve(output);
+    const startupTimer = setTimeout(() => {
+      fail(new Error(`yt-dlp timed out after ${Math.ceil(startupTimeoutMs / 1000)}s`));
+    }, startupTimeoutMs);
+
+    const bumpIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => fail(new Error("download stalled")), idleTimeoutMs);
+    };
+
+    // avoid an unhandled error event before anyone listens.
+    output.on("error", () => {});
+
+    child.stdout.on("data", (chunk) => {
+      if (!started) {
+        started = true;
+        clearTimeout(startupTimer);
+        if (!settled) {
+          settled = true;
+          resolve(output);
+        }
+      }
+      bumpIdle();
+      if (!output.write(chunk)) {
+        child.stdout.pause();
+        output.once("drain", () => child.stdout.resume());
       }
     });
-
-    child.on("error", (error) => {
-      clearTimeout(timeout);
-      if (error.code === "ENOENT") {
-        fail(new Error(`yt-dlp was not found. Install it or set TOKO_YTDLP_PATH (${executable})`));
-      } else {
-        fail(error);
-      }
+    child.stderr.on("data", (chunk) => {
+      stderr.push(chunk);
+      // keep only the tail; long downloads can log a lot.
+      if (stderr.length > 200) stderr.splice(0, stderr.length - 200);
     });
 
+    child.on("error", (error) => fail(error.code === "ENOENT" ? notFoundError() : error));
     child.on("close", (code, signal) => {
-      clearTimeout(timeout);
-      if (code !== 0) {
-        fail(errorFromStderr(stderr, code, signal));
+      clearTimeout(startupTimer);
+      clearTimeout(idleTimer);
+      if (code !== 0 && !output.destroyed) {
+        const text = Buffer.concat(stderr).toString("utf8").trim();
+        fail(new Error(formatYtdlpError(text) || `yt-dlp exited with ${code ?? signal}`));
       } else if (!started) {
-        fail(new Error("yt-dlp completed without producing media bytes"));
+        fail(new Error("yt-dlp finished without producing any media"));
+      } else {
+        output.end();
       }
     });
 
+    // the client went away: stop yt-dlp and ffmpeg.
     output.once("close", () => {
-      clearTimeout(timeout);
-      if (child.exitCode === null && child.signalCode === null) {
-        child.kill("SIGTERM");
-      }
+      clearTimeout(startupTimer);
+      clearTimeout(idleTimer);
+      kill();
     });
   });
 }
 
-async function readInfo(url, source) {
-  const args = [
-    ...commonArgs({ youtube: source === "youtube", tiktok: source === "tiktok" }),
-    "--dump-single-json",
-    "--skip-download",
-    url,
-  ];
-  const { stdout } = await run(args);
-  try {
-    return JSON.parse(stdout.toString("utf8"));
-  } catch {
-    throw new Error("yt-dlp returned invalid metadata");
+const hasVideo = (format) => Boolean(format.vcodec && format.vcodec !== "none");
+const hasAudio = (format) => Boolean(format.acodec && format.acodec !== "none");
+
+// some extractors (soundcloud, some reddit posts) report codecs as unknown.
+// treat a format with neither codec known as combined media.
+function classify(format, info) {
+  const video = hasVideo(format);
+  const audio = hasAudio(format);
+  if (video || audio) return { video, audio };
+  if (format.vcodec === "none" && !format.acodec) return { video: false, audio: true };
+  if (format.acodec === "none" && !format.vcodec) return { video: true, audio: false };
+  const audioOnlyExt = ["m4a", "mp3", "opus", "ogg", "aac", "wav", "flac"].includes(format.ext);
+  if (audioOnlyExt || format.audio_ext && format.audio_ext !== "none" && (!format.video_ext || format.video_ext === "none")) {
+    return { video: false, audio: true };
   }
+  if (info.extractor_key === "Soundcloud") return { video: false, audio: true };
+  return { video: true, audio: true };
 }
 
-function hasVideo(format) {
-  return format.vcodec && format.vcodec !== "none";
-}
-
-function hasAudio(format) {
-  return format.acodec && format.acodec !== "none";
-}
-
-function formatLabel(format, type) {
-  if (type === "audio") {
-    return `audio ${format.abr ? `${Math.round(format.abr)}kbps ` : ""}${format.ext || "audio"}`;
-  }
-  return `${format.resolution || format.format_note || format.ext || "video"} ${format.ext || ""}`.trim();
-}
-
-function estimateFilesize(format, durationSeconds) {
+function estimateFilesize(format, duration) {
   if (Number.isFinite(format.filesize) && format.filesize > 0) {
     return { bytes: format.filesize, approx: false };
   }
   if (Number.isFinite(format.filesize_approx) && format.filesize_approx > 0) {
     return { bytes: format.filesize_approx, approx: true };
   }
-  const bitrateKbps = format.tbr || format.abr || format.vbr;
-  if (Number.isFinite(bitrateKbps) && bitrateKbps > 0 && Number.isFinite(durationSeconds) && durationSeconds > 0) {
-    return { bytes: Math.round(((bitrateKbps * 1000) / 8) * durationSeconds), approx: true };
+  const kbps = format.tbr || format.vbr || format.abr;
+  if (Number.isFinite(kbps) && kbps > 0 && Number.isFinite(duration) && duration > 0) {
+    return { bytes: Math.round(((kbps * 1000) / 8) * duration), approx: true };
   }
   return { bytes: null, approx: false };
 }
 
-function withAudioEstimate(sizeInfo, format, durationSeconds) {
-  if (!sizeInfo.bytes || hasAudio(format) || !Number.isFinite(durationSeconds) || durationSeconds <= 0) {
-    return sizeInfo;
-  }
-  const audioBytes = Math.round(((128 * 1000) / 8) * durationSeconds);
-  return { bytes: sizeInfo.bytes + audioBytes, approx: true };
+function videoQuality(format) {
+  // name vertical videos by their short side too: 720×1280 is "720p".
+  const height = format.width && format.height ? Math.min(format.width, format.height) : format.height || null;
+  if (!height) return format.format_note || format.resolution || "video";
+  const fps = format.fps && format.fps > 30 ? Math.round(format.fps) : "";
+  return `${height}p${fps}`;
 }
 
+function codecName(vcodec) {
+  const value = String(vcodec || "").toLowerCase();
+  if (/^(avc|h264)/.test(value)) return "h264";
+  if (/^(hev|hvc|h265|bytevc1)/.test(value)) return "h265";
+  if (/^vp0?9/.test(value)) return "vp9";
+  if (/^av0?1/.test(value)) return "av1";
+  return null;
+}
+
+function audioQuality(format) {
+  const kbps = Math.round(format.abr || format.tbr || 0);
+  return kbps ? `${kbps}kbps` : "audio";
+}
+
+const qualityValues = new Set(["auto", "audio", "2160", "1440", "1080", "720", "480", "360"]);
+function validQuality(value) {
+  return qualityValues.has(value) ? value : "auto";
+}
+
+// pick a short, deduplicated list of formats: one per video height (with
+// audio when possible) and the best audio track.
 function toFormats(info, source, sourceUrl, options = {}) {
-  // Only expose actual media streams. Some extractors also return thumbnails,
-  // storyboards, or other entries without either an audio or video codec.
-  const formats = (info.formats || []).filter((format) =>
-    format.format_id && format.url && (hasVideo(format) || hasAudio(format))
+  const quality = validQuality(options.quality);
+  const all = (info.formats || [])
+    .filter((format) => format.format_id && (format.url || format.manifest_url || format.fragments))
+    .filter((format) => !/storyboard|mhtml/i.test(`${format.format_note || ""} ${format.ext || ""}`))
+    .filter((format) => format.protocol !== "mhtml")
+    .map((format) => ({ format, ...classify(format, info) }))
+    .filter(({ video, audio }) => video || audio);
+
+  const anySeparateAudio = all.some(({ video, audio }) => audio && !video);
+  const videos = all.filter(({ video }) => video);
+  const audios = all.filter(({ video, audio }) => audio && !video);
+
+  const byHeight = new Map();
+  for (const entry of videos) {
+    const key = entry.format.height || videoQuality(entry.format);
+    const current = byHeight.get(key);
+    // a video stream can be merged with separate audio; one with audio
+    // already inside needs no merge. otherwise prefer mp4/h264 for
+    // compatibility, then higher bitrate.
+    const score = (e) =>
+      (e.audio || anySeparateAudio ? 4 : 0) +
+      (e.format.ext === "mp4" ? 2 : 0) +
+      (/^(avc|h264)/i.test(e.format.vcodec || "") ? 1 : 0);
+    if (
+      !current ||
+      score(entry) > score(current) ||
+      (score(entry) === score(current) && (entry.format.tbr || 0) > (current.format.tbr || 0))
+    ) {
+      byHeight.set(key, entry);
+    }
+  }
+
+  let videoFormats = [...byHeight.values()].sort(
+    (a, b) => (b.format.height || 0) - (a.format.height || 0) || (b.format.tbr || 0) - (a.format.tbr || 0)
   );
+  if (/^\d+$/.test(quality)) {
+    const limit = Number(quality);
+    const within = videoFormats.filter(({ format }) => !format.height || format.height <= limit);
+    if (within.length) videoFormats = within;
+  }
+
+  const bestAudio = audios.slice().sort((a, b) => {
+    const m4a = (e) => (e.format.ext === "m4a" ? 1 : 0);
+    return (b.format.abr || b.format.tbr || 0) - (a.format.abr || a.format.tbr || 0) || m4a(b) - m4a(a);
+  })[0];
+  const audioTrackKbps = bestAudio ? bestAudio.format.abr || bestAudio.format.tbr || 128 : 128;
+
   const output = [];
-  const seen = new Set();
-  let candidates = formats;
-
-  if (options.quality === "audio") {
-    const audioOnly = formats.filter((format) => hasAudio(format) && !hasVideo(format));
-    if (audioOnly.length) candidates = audioOnly;
-  } else if (/^\d+$/.test(options.quality || "")) {
-    const height = Number(options.quality);
-    const withinQuality = formats.filter((format) => !hasVideo(format) || !format.height || format.height <= height);
-    if (withinQuality.length) candidates = withinQuality;
-  }
-
-  const ordered = candidates.slice().sort((a, b) => {
-    const aCombined = hasVideo(a) && hasAudio(a);
-    const bCombined = hasVideo(b) && hasAudio(b);
-    return Number(bCombined) - Number(aCombined) || (b.height || 0) - (a.height || 0) || (b.tbr || 0) - (a.tbr || 0);
-  });
-
-  // yt-dlp commonly reports both a video-only stream and a combined stream at
-  // the same quality. Keep one option per quality and prefer the one that
-  // already contains audio, so the user does not have to choose between
-  // duplicate-looking downloads.
-  const selectedByQuality = new Map();
-  for (const format of ordered) {
-    const type = hasAudio(format) && !hasVideo(format) ? "audio" : "video";
-    const quality = type === "audio"
-      ? `audio:${format.abr || format.tbr || format.ext || "unknown"}`
-      : `video:${format.height || format.resolution || format.format_note || format.ext || "unknown"}`;
-    const existing = selectedByQuality.get(quality);
-    const isBetter = !existing ||
-      (hasVideo(format) && hasAudio(format) && !(hasVideo(existing) && hasAudio(existing))) ||
-      (hasAudio(format) && !hasVideo(format) && (format.abr || format.tbr || 0) > (existing.abr || existing.tbr || 0));
-    if (!isBetter) continue;
-    selectedByQuality.set(quality, format);
-  }
-
-  for (const format of selectedByQuality.values()) {
-    const type = hasAudio(format) && !hasVideo(format) ? "audio" : "video";
-    const key = `${type}:${format.format_id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    let sizeInfo = estimateFilesize(format, info.duration);
-    if (type === "video") sizeInfo = withAudioEstimate(sizeInfo, format, info.duration);
+  const pushVideo = ({ format, audio }) => {
+    let size = estimateFilesize(format, info.duration);
+    if (!audio && size.bytes && Number.isFinite(info.duration)) {
+      size = { bytes: size.bytes + Math.round(((audioTrackKbps * 1000) / 8) * info.duration), approx: true };
+    }
     output.push({
-      label: formatLabel(format, type),
-      type,
+      id: String(format.format_id),
+      kind: "video",
+      // "video" means the stream needs audio merged in, "av" already has it.
+      mediaType: audio ? "av" : "video",
+      quality: videoQuality(format),
+      width: format.width || null,
+      height: format.height || null,
+      ext: "mp4",
+      codec: codecName(format.vcodec),
+      filesize: size.bytes,
+      filesizeApprox: size.approx,
       source,
       sourceUrl,
-      formatId: String(format.format_id),
-      filesize: sizeInfo.bytes,
-      filesizeApprox: sizeInfo.approx,
-      url: "",
     });
-    if (output.length >= 6) break;
-  }
+  };
+  const pushAudio = ({ format }) => {
+    const size = estimateFilesize(format, info.duration);
+    output.push({
+      id: String(format.format_id),
+      kind: "audio",
+      mediaType: "audio",
+      quality: audioQuality(format),
+      ext: "m4a",
+      filesize: size.bytes,
+      filesizeApprox: size.approx,
+      source,
+      sourceUrl,
+    });
+  };
 
+  if (quality === "audio") {
+    if (bestAudio) pushAudio(bestAudio);
+    // fall back to video when a source has no separate audio track.
+    else videoFormats.slice(0, 1).forEach(pushVideo);
+  } else {
+    videoFormats.slice(0, 5).forEach(pushVideo);
+    if (bestAudio) pushAudio(bestAudio);
+  }
   return output;
+}
+
+function thumbnailOf(info) {
+  if (info.thumbnail) return info.thumbnail;
+  const thumbs = (info.thumbnails || []).filter((thumb) => thumb.url);
+  return thumbs.length ? thumbs[thumbs.length - 1].url : null;
+}
+
+async function readInfo(url, source) {
+  const stdout = await run([
+    ...commonArgs({ source }),
+    "--playlist-items",
+    "1",
+    "--dump-single-json",
+    "--skip-download",
+    "--",
+    url,
+  ]);
+  let info;
+  try {
+    info = JSON.parse(stdout.toString("utf8"));
+  } catch {
+    throw new Error("yt-dlp returned invalid metadata");
+  }
+  // posts with several videos come back as a playlist; use the first one.
+  if (!info.formats && Array.isArray(info.entries)) {
+    const first = info.entries.find((entry) => entry && entry.formats);
+    if (first) info = { ...first, title: first.title || info.title, thumbnail: first.thumbnail || info.thumbnail };
+  }
+  return info;
 }
 
 async function extract(url, source, options = {}) {
   const info = await readInfo(url, source);
+  if (info.is_live || info.live_status === "is_live" || info.live_status === "is_upcoming") {
+    throw new Error("this is a live event");
+  }
   const formats = toFormats(info, source, url, options);
   if (!formats.length) throw new Error("yt-dlp found no downloadable formats");
   return {
-    title: info.title || `${source} video`,
-    thumbnail: info.thumbnail || null,
+    title: info.title || info.fulltitle || `${source} media`,
+    author: info.uploader || info.channel || info.creator || null,
+    duration: Number.isFinite(info.duration) ? Math.round(info.duration) : null,
+    thumbnail: thumbnailOf(info),
+    service: source,
     formats,
   };
 }
 
-async function extractPlaylist(url, source) {
-  const args = [...commonArgs({ youtube: source === "youtube", playlist: true }), "--flat-playlist", "--dump-single-json", "--skip-download", url];
-  const { stdout } = await run(args);
+async function extractPlaylist(url, source, { limit = 50 } = {}) {
+  const stdout = await run([
+    ...commonArgs({ source, playlist: true }),
+    "--flat-playlist",
+    "--playlist-end",
+    String(limit),
+    "--dump-single-json",
+    "--skip-download",
+    "--",
+    url,
+  ]);
   let info;
-  try { info = JSON.parse(stdout.toString("utf8")); } catch { throw new Error("yt-dlp returned invalid playlist metadata"); }
-  const entries = (info.entries || []).filter((entry) => entry && entry.id).map((entry) => ({ url: `https://www.youtube.com/watch?v=${entry.id}` }));
+  try {
+    info = JSON.parse(stdout.toString("utf8"));
+  } catch {
+    throw new Error("yt-dlp returned invalid playlist metadata");
+  }
+  const entries = (info.entries || [])
+    .filter((entry) => entry && typeof entry.id === "string" && /^[\w-]{11}$/.test(entry.id))
+    .slice(0, limit)
+    .map((entry) => ({ url: `https://www.youtube.com/watch?v=${entry.id}` }));
   if (!entries.length) throw new Error("yt-dlp found no videos in this playlist");
-  return { title: info.title || "YouTube playlist", playlist: entries };
+  return { title: info.title || "playlist", playlist: entries };
 }
 
-function safeFormatId(formatId) {
-  return typeof formatId === "string" && /^[a-zA-Z0-9_.-]+$/.test(formatId) ? formatId : null;
-}
+const safeFormatId = (value) => (typeof value === "string" && /^[\w.+-]{1,64}$/.test(value) ? value : null);
 
-function qualitySelector(quality, mediaType) {
-  if (quality === "audio") return "bestaudio/best";
-  if (mediaType === "audio" || !/^\d+$/.test(quality)) return null;
-  const height = Number(quality);
-  return `bestvideo[height<=${height}]+bestaudio/best[height<=${height}]/best`;
+function selectorFor(formatId, mediaType, quality) {
+  const id = safeFormatId(formatId);
+  if (mediaType === "audio") {
+    return id ? `${id}/bestaudio[ext=m4a]/bestaudio/best` : "bestaudio[ext=m4a]/bestaudio/best";
+  }
+  if (id && mediaType === "av") return `${id}/best`;
+  if (id) return `${id}+bestaudio[ext=m4a]/${id}+bestaudio/${id}/best`;
+  if (/^\d+$/.test(quality || "")) {
+    const h = Number(quality);
+    return `bestvideo[height<=${h}]+bestaudio/best[height<=${h}]/best`;
+  }
+  return "bestvideo*+bestaudio/best";
 }
 
 async function download(url, source, formatId, mediaType, options = {}) {
-  const selected = safeFormatId(formatId);
-  const forcedSelector = qualitySelector(options.quality, mediaType);
-  const selector = forcedSelector || (selected
-    ? mediaType === "video"
-      ? `${selected}+bestaudio/${selected}/best`
-      : mediaType === "audio"
-      ? `${selected}/bestaudio/best`
-      : `${selected}/best`
-    : mediaType === "audio"
-    ? "bestaudio/best"
-    : "bestvideo*+bestaudio/best");
-
   const args = [
-    ...commonArgs({ youtube: source === "youtube", tiktok: source === "tiktok" }),
+    ...commonArgs({ source }),
     "--format",
-    selector,
+    selectorFor(formatId, mediaType, options.quality),
     "--merge-output-format",
     "mp4",
     "--output",
@@ -366,10 +486,18 @@ async function download(url, source, formatId, mediaType, options = {}) {
     "ffmpeg_o:-f mp4 -movflags frag_keyframe+empty_moov",
     "--no-part",
     "--no-continue",
+    "--playlist-items",
+    "1",
   ];
   if (options.metadata === true) args.push("--embed-metadata");
-
-  return stream([...args, url]);
+  try {
+    return await stream([...args, "--", url]);
+  } catch (error) {
+    // signed cdn links (tiktok especially) sometimes reject the first
+    // attempt. one retry with fresh links fixes most of those.
+    if (/not found|timed out|unavailable|private|sign in/i.test(error.message)) throw error;
+    return stream([...args, "--", url]);
+  }
 }
 
-module.exports = { extract, extractPlaylist, download };
+module.exports = { extract, extractPlaylist, download, toFormats, selectorFor, validQuality };

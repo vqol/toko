@@ -1,88 +1,97 @@
 const { nanoid } = require("nanoid");
 const pLimit = require("p-limit");
-const { findExtractor } = require("./extractors");
+const config = require("./config");
+const { findService } = require("./extractors");
+const { friendlyError } = require("./lib/errors");
 
-const jobs = new Map();
-const jobTtlMs = 15 * 60 * 1000;
+const batches = new Map();
+const limit = pLimit(config.extractConcurrency);
 
+// accept bare links, <links> and [text](links) as pasted from chat apps.
 function normalizeUrl(value) {
-  if (typeof value !== "string") return value;
-  const markdown = value.match(/^\[[^\]]+\]\((https?:\/\/[^)]+)\)$/i);
-  return (markdown ? markdown[1] : value).trim();
+  let url = String(value).trim();
+  const markdown = url.match(/^\[[^\]]*\]\((https?:\/\/[^)\s]+)\)$/i);
+  if (markdown) url = markdown[1];
+  const angled = url.match(/^<(https?:\/\/[^>\s]+)>$/i);
+  if (angled) url = angled[1];
+  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\//i.test(url)) url = `https://${url}`;
+  return url;
 }
 
-const limit = pLimit(4);
+function newItem(url, parentId = null) {
+  return { id: nanoid(), url, status: "queued", service: null, result: null, error: null, detail: null, parentId };
+}
 
 function createBatch(urls, options = {}) {
-  const batchId = nanoid();
-  const items = urls.map((url) => ({
-    id: nanoid(),
-    url: normalizeUrl(url),
-    status: "queued",
-    result: null,
-    error: null,
-  }));
-
+  const id = nanoid();
   const batch = {
-    id: batchId,
-    items,
+    id,
+    items: urls.map((url) => newItem(normalizeUrl(url))),
     options: {
       quality: options.quality || "auto",
       metadata: options.metadata === true,
     },
     createdAt: Date.now(),
   };
-  jobs.set(batchId, batch);
-
-  const cleanup = setTimeout(() => jobs.delete(batchId), jobTtlMs);
+  batches.set(id, batch);
+  const cleanup = setTimeout(() => batches.delete(id), config.batchTtlMs);
   cleanup.unref?.();
-
-  return batchId;
-}
-
-async function processBatch(batchId) {
-  const batch = jobs.get(batchId);
-  if (!batch) return null;
-
-  await Promise.all(batch.items.map((item) => processItem(batchId, item.id)));
   return batch;
 }
 
-async function processItem(batchId, itemId) {
-  const batch = jobs.get(batchId);
-  if (!batch) return;
-  const item = batch.items.find((i) => i.id === itemId);
-  if (!item) return;
+function processBatch(batchId) {
+  const batch = batches.get(batchId);
+  if (!batch) return Promise.resolve(null);
+  return Promise.all(batch.items.map((item) => processItem(batch, item))).then(() => batch);
+}
 
-  item.status = "processing";
-
-  const extractor = findExtractor(item.url);
-  if (!extractor) {
+async function processItem(batch, item) {
+  const service = findService(item.url);
+  if (!service) {
     item.status = "error";
-    item.error = "idfk what this is 💔";
+    item.error = "this link isn't supported. check the list of supported services.";
+    item.detail = null;
     return;
   }
+  item.service = service.id;
 
   try {
-    item.result = await limit(() => extractor.extract(item.url, batch.options));
-    if (Array.isArray(item.result.playlist)) {
-      const playlistItems = item.result.playlist.map((entry) => ({
-        id: nanoid(), url: entry.url, status: "queued", result: null, error: null,
-      }));
-      const index = batch.items.findIndex((entry) => entry.id === item.id);
-      batch.items.splice(index, 1, ...playlistItems);
-      await Promise.all(playlistItems.map((entry) => processItem(batchId, entry.id)));
+    const result = await limit(() => {
+      item.status = "processing";
+      return service.extract(item.url, { ...batch.options, playlistLimit: config.maxPlaylistItems });
+    });
+
+    if (Array.isArray(result.playlist)) {
+      // replace the playlist entry with one item per video.
+      const children = result.playlist.slice(0, config.maxPlaylistItems).map((entry) => newItem(entry.url, item.id));
+      const index = batch.items.indexOf(item);
+      if (index !== -1) batch.items.splice(index, 1, ...children);
+      batch.playlists = [...(batch.playlists || []), { title: result.title, count: children.length }];
+      await Promise.all(children.map((child) => processItem(batch, child)));
       return;
     }
+
+    item.result = result;
     item.status = "done";
-  } catch (err) {
+  } catch (error) {
+    const { error: message, detail } = friendlyError(error);
     item.status = "error";
-    item.error = err.message;
+    item.error = message;
+    item.detail = detail;
   }
 }
 
 function getBatch(batchId) {
-  return jobs.get(batchId) || null;
+  return batches.get(batchId) || null;
 }
 
-module.exports = { createBatch, processBatch, getBatch };
+// what the api returns: no internal fields.
+function serializeBatch(batch) {
+  const items = batch.items.map(({ id, url, status, service, result, error, detail, parentId }) => ({
+    id, url, status, service, result, error, detail, parentId,
+  }));
+  const finished = items.every((item) => item.status === "done" || item.status === "error");
+  return { id: batch.id, items, finished, playlists: batch.playlists || [] };
+}
+
+module.exports = { createBatch, processBatch, getBatch, serializeBatch, normalizeUrl };

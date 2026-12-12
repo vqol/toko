@@ -1,48 +1,68 @@
 const ytdlp = require("./ytdlp");
 
-const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
+const VIDEO_ID_RE = /^[\w-]{11}$/;
+const PLAYLIST_ID_RE = /^[\w-]{10,64}$/;
 
-function getVideoId(value) {
+function parse(value) {
   if (typeof value !== "string") return null;
-  let parsed;
   try {
-    parsed = new URL(value);
+    const url = new URL(value.trim());
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    return url;
   } catch {
     return null;
   }
+}
 
-  const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
+function hostOf(url) {
+  return url.hostname.toLowerCase().replace(/^(www\.|m\.)/, "");
+}
+
+function getVideoId(value) {
+  const url = parse(value);
+  if (!url) return null;
+  const host = hostOf(url);
+  const parts = url.pathname.split("/").filter(Boolean);
   let id = null;
   if (host === "youtu.be") {
-    id = parsed.pathname.split("/").filter(Boolean)[0];
-  } else if (host === "youtube.com" || host === "m.youtube.com") {
-    const parts = parsed.pathname.split("/").filter(Boolean);
-    if (parsed.pathname === "/watch") id = parsed.searchParams.get("v");
-    else if (["shorts", "embed", "live"].includes(parts[0])) id = parts[1];
+    id = parts[0];
+  } else if (host === "youtube.com" || host === "music.youtube.com" || host === "youtube-nocookie.com") {
+    if (parts[0] === "watch") id = url.searchParams.get("v");
+    else if (["shorts", "embed", "live", "v"].includes(parts[0])) id = parts[1];
   }
   return id && VIDEO_ID_RE.test(id) ? id : null;
 }
 
+function getPlaylistId(value) {
+  const url = parse(value);
+  if (!url) return null;
+  const host = hostOf(url);
+  if (host !== "youtube.com" && host !== "music.youtube.com") return null;
+  const list = url.searchParams.get("list");
+  return list && PLAYLIST_ID_RE.test(list) ? list : null;
+}
+
 function match(url) {
-  if (getVideoId(url)) return true;
-  try {
-    const parsed = new URL(url);
-    return ["youtube.com", "m.youtube.com"].includes(parsed.hostname.toLowerCase().replace(/^www\./, "")) && parsed.searchParams.has("list");
-  } catch {
-    return false;
+  return Boolean(getVideoId(url) || getPlaylistId(url));
+}
+
+async function extract(url, options = {}) {
+  const videoId = getVideoId(url);
+  // a watch link that also carries a playlist downloads just the video.
+  if (!videoId) {
+    const list = getPlaylistId(url);
+    if (!list) throw new Error("not a youtube link");
+    return ytdlp.extractPlaylist(`https://www.youtube.com/playlist?list=${list}`, "youtube", {
+      limit: options.playlistLimit,
+    });
   }
+  return ytdlp.extract(`https://www.youtube.com/watch?v=${videoId}`, "youtube", options);
 }
 
-async function extract(url, options) {
-  if (!match(url)) throw new Error("Invalid YouTube URL");
-  if (!getVideoId(url)) return ytdlp.extractPlaylist(url, "youtube", options);
-  return ytdlp.extract(url, "youtube", options);
+async function download(sourceUrl, formatId, mediaType, options) {
+  const videoId = getVideoId(sourceUrl);
+  if (!videoId) throw new Error("not a youtube video link");
+  return ytdlp.download(`https://www.youtube.com/watch?v=${videoId}`, "youtube", formatId, mediaType, options);
 }
 
-async function download(sourceUrl, formatId, mediaType, videoId, options) {
-  const url = sourceUrl || (videoId && `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`);
-  if (!url) throw new Error("YouTube URL is required");
-  return ytdlp.download(url, "youtube", formatId, mediaType, options);
-}
-
-module.exports = { match, extract, download };
+module.exports = { id: "youtube", name: "youtube", media: ["video", "audio", "playlists"], match, extract, download, getVideoId };

@@ -2,2243 +2,407 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>toko! - download videos & batch downloader</title>
-<meta name="description" content="toko lets you download all your favourite videos from multiple sources! you can also batch download easily and quickly.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>toko</title>
+<meta name="description" content="toko is a fast, private media downloader. paste a link or a list of them and get the file from youtube, tiktok, instagram, x, reddit, soundcloud and more. no ads, no tracking.">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="color-scheme" content="dark">
 <meta name="robots" content="index, follow">
 <meta property="og:type" content="website">
-<meta property="og:title" content="toko - download videos & batch downloader">
-<meta property="og:description" content="toko lets you download all your favourite videos from multiple sources! you can also batch download easily and quickly.">
-<meta property="og:image" content="https://toko-downloader.vercel.app/public/img/internals/logo1.png">
-<meta property="og:url" content="https://toko-downloader.vercel.app">
+<meta property="og:site_name" content="toko">
+<meta property="og:title" content="toko">
+<meta property="og:description" content="paste a link, get the file. no ads, no tracking.">
+<meta property="og:image" content="https://toko-downloader.vercel.app/imgs/internals/og.png">
+<meta property="og:url" content="https://toko-downloader.vercel.app/">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="toko - download videos & batch downloader">
-<meta name="twitter:description" content="toko lets you download all your favourite videos from multiple sources! you can also batch download.">
-<meta name="twitter:image" content="https://toko-downloader.vercel.app/public/img/internals/logo1.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="shortcut icon" href="imgs/internals/favicon.png" type="image/x-icon">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-
-  body[data-theme="dark"] {
-    --bg: #121212;
-    --bg-elev: #1b1b1b;
-    --bg-sunken: #0a0a0a;
-    --bg-hover: #242424;
-    --border: #2e2e2e;
-    --border-soft: #212121;
-    --text: #eaeaea;
-    --text-dim: #8f8f8f;
-    --accent: #ededed;
-    --accent-soft: #333333;
-    --accent-text: #121212;
-    --success: #5fd1a0;
-    --error: #e8615f;
-    --queued: #8b90f5;
-    --glow-1: rgba(255,255,255,0.055);
-    --glow-2: rgba(255,255,255,0.035);
-    --shadow: 0 16px 32px rgba(0,0,0,0.45);
-  }
-
-  body[data-theme="catgirl"] {
-      --bg: url('imgs/internals/catgirls/catgirls2.jpg');
-      --bg-elev: rgba(255, 255, 255, 0.85);
-      --bg-sunken: rgba(255, 230, 240, 0.75);
-      --bg-hover: rgba(255, 204, 224, 0.9);
-      --border: #ff99c2;
-      --border-soft: #ffcce0;
-      --text: #4a2c3a;
-      --text-dim: #94687d;
-      --accent: #ff66a3;
-      --accent-soft: #ffb3d1;
-      --accent-text: #ffffff;
-      --success: #6bd69e;
-      --error: #f26d7d;
-      --queued: #a699f5;
-      --glow-1: rgba(255, 102, 163, 0.3);
-      --glow-2: rgba(255, 102, 163, 0.15);
-      --shadow: 0 16px 32px rgba(255, 153, 194, 0.35);
-      background-image: var(--bg);
-      background-size: cover;
-      background-position: center;
-      background-repeat: no-repeat;
-      background-attachment: fixed;
-      min-height: 100vh;
-      margin: 0;
-  }
-
-  body[data-theme="light"] {
-    --bg: #ededeb;
-    --bg-elev: #ffffff;
-    --bg-sunken: #e1e1de;
-    --bg-hover: #f2f2f0;
-    --border: #d5d5d1;
-    --border-soft: #e2e2df;
-    --text: #1c1c1c;
-    --text-dim: #6c6c6c;
-    --accent: #1c1c1c;
-    --accent-soft: #e2e2df;
-    --accent-text: #f5f5f3;
-    --success: #227a54;
-    --error: #b7362f;
-    --queued: #4b3fc0;
-    --glow-1: rgba(0,0,0,0.045);
-    --glow-2: rgba(0,0,0,0.03);
-    --shadow: 0 16px 32px rgba(20,20,20,0.12);
-  }
-
-  body[data-theme="amoled"] {
-    --bg: #000000;
-    --bg-elev: #060606;
-    --bg-sunken: #000000;
-    --bg-hover: #0e0e0e;
-    --border: #161616;
-    --border-soft: #0e0e0e;
-    --text: #dedede;
-    --text-dim: #656565;
-    --accent: #ffffff;
-    --accent-soft: #161616;
-    --accent-text: #000000;
-    --success: #4fb98b;
-    --error: #d15650;
-    --queued: #7a7fe0;
-    --glow-1: rgba(255,255,255,0.02);
-    --glow-2: rgba(255,255,255,0.014);
-    --shadow: 0 20px 40px rgba(0,0,0,0.8);
-  }
-
-  body[data-theme="gruvbox"] {
-    --bg: #282828;
-    --bg-elev: #343130;
-    --bg-sunken: #1d2021;
-    --bg-hover: #3c3836;
-    --border: #504945;
-    --border-soft: #423d3a;
-    --text: #ebdbb2;
-    --text-dim: #a89984;
-    --accent: #e3a56f;
-    --accent-soft: #4a3a2a;
-    --accent-text: #282828;
-    --success: #b8bb26;
-    --error: #f2594b;
-    --queued: #d3869b;
-    --glow-1: rgba(224,164,111,0.18);
-    --glow-2: rgba(250,189,47,0.12);
-    --shadow: 0 16px 32px rgba(0,0,0,0.45);
-  }
-
-  * { box-sizing: border-box; }
-
-  html, body {
-    height: 100%;
-    margin: 0;
-  }
-
-  body {
-    font-family: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    background:
-      radial-gradient(circle at 8% 6%, var(--glow-1), transparent 42%),
-      radial-gradient(circle at 92% 88%, var(--glow-2), transparent 46%),
-      var(--bg);
-    background-attachment: fixed;
-    color: var(--text);
-    display: flex;
-    align-items: flex-start;
-    min-height: 100vh;
-  }
-
-  ::selection { background: var(--accent); color: var(--accent-text); }
-
-  code, .mono {
-    font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  }
-
-  a { color: inherit; }
-
-  button {
-    font-family: inherit;
-    cursor: pointer;
-  }
-
-  input, select, textarea, button {
-    font-family: inherit;
-    font-size: inherit;
-    color: var(--text);
-  }
-
-  .sidebar {
-    width: 220px;
-    flex-shrink: 0;
-    background: color-mix(in srgb, var(--bg-elev) 62%, transparent);
-    backdrop-filter: blur(28px) saturate(160%);
-    -webkit-backdrop-filter: blur(28px) saturate(160%);
-    border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
-    border-radius: 18px;
-    display: flex;
-    flex-direction: column;
-    padding: 20px 14px;
-    position: sticky;
-    top: 16px;
-    margin: 16px 0 16px 16px;
-    height: calc(100vh - 32px);
-    box-shadow: var(--shadow);
-  }
-
-  .brand {
-    font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    padding: 2px 8px 18px;
-    display: flex;
-    align-items: baseline;
-    gap: 2px;
-  }
-
-  .brand .dot {
-    color: var(--accent);
-  }
-
-  .brand .ver {
-    font-size: 10px;
-    color: var(--text-dim);
-    font-weight: 400;
-    margin-left: 6px;
-    letter-spacing: 0;
-  }
-
-  .queue-widget {
-    position: relative;
-    margin-bottom: 18px;
-  }
-
-  .queue-pill {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 9px 11px;
-    font-size: 12.5px;
-    color: var(--text-dim);
-    background: var(--bg);
-    transition: border-color 0.15s ease;
-  }
-
-  .queue-widget:hover .queue-pill,
-  .queue-widget:focus-within .queue-pill {
-    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  }
-
-  .queue-pill .ring {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--text-dim);
-    flex-shrink: 0;
-    transition: background 0.15s ease, box-shadow 0.15s ease;
-  }
-
-  .queue-pill.active .ring {
-    background: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
-  }
-
-  .queue-count {
-    font-family: "JetBrains Mono", ui-monospace, monospace;
-    color: var(--text);
-    margin-left: auto;
-  }
-
-  .queue-drop {
-    position: absolute;
-    left: 0;
-    top: calc(100% + 6px);
-    width: 300px;
-    max-height: 320px;
-    overflow-y: auto;
-    background: color-mix(in srgb, var(--bg-sunken) 78%, transparent);
-    backdrop-filter: blur(20px) saturate(160%);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    border: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
-    border-radius: 12px;
-    padding: 8px;
-    z-index: 40;
-    display: none;
-    box-shadow: var(--shadow);
-  }
-
-  .queue-widget:hover .queue-drop,
-  .queue-widget:focus-within .queue-drop {
-    display: block;
-  }
-
-  .queue-drop-empty {
-    padding: 14px 8px;
-    color: var(--text-dim);
-    font-size: 12.5px;
-  }
-
-  .queue-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 7px 6px;
-    border-radius: 6px;
-    font-size: 12px;
-  }
-
-  .queue-row:hover { background: var(--bg-hover); }
-
-  .queue-row .qs {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-
-  .queue-row .qurl {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--text-dim);
-    flex: 1;
-  }
-
-  .qs.queued { background: var(--queued); }
-  .qs.processing { background: var(--accent); }
-  .qs.done { background: var(--success); }
-  .qs.error { background: var(--error); }
-
-  .crop-modal {
-    display: none;
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,0.65);
-    z-index: 1000;
-    align-items: center;
-    justify-content: center;
-  }
-  .crop-modal.show { display: flex; }
-  .crop-modal-inner {
-    background: var(--bg-elev);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    box-shadow: var(--shadow);
-  }
-  .crop-stage {
-    position: relative;
-    display: inline-block;
-    line-height: 0;
-  }
-  .crop-stage img, .crop-stage video {
-    max-width: 80vw;
-    max-height: 70vh;
-    display: block;
-    user-select: none;
-  }
-  .crop-box {
-    position: absolute;
-    border: 2px solid var(--accent);
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    cursor: move;
-    touch-action: none;
-  }
-  .crop-handle {
-    position: absolute;
-    width: 14px;
-    height: 14px;
-    background: var(--accent);
-    border-radius: 50%;
-    touch-action: none;
-  }
-  .crop-handle.nw { left: -7px; top: -7px; cursor: nwse-resize; }
-  .crop-handle.ne { right: -7px; top: -7px; cursor: nesw-resize; }
-  .crop-handle.sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
-  .crop-handle.se { right: -7px; bottom: -7px; cursor: nwse-resize; }
-
-  nav.main-nav {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .nav-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 10px 9px 12px;
-    border-radius: 6px;
-    font-size: 13.5px;
-    color: var(--text-dim);
-    background: transparent;
-    border: none;
-    border-left: 2px solid transparent;
-    text-align: left;
-    width: 100%;
-    transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
-  }
-
-  .nav-item:hover { background: var(--bg-hover); color: var(--text); }
-
-  .nav-item.active {
-    background: color-mix(in srgb, var(--accent) 10%, var(--bg-hover));
-    color: var(--text);
-    border-left: 2px solid var(--accent);
-    font-weight: 500;
-  }
-
-  .nav-item.active .ic { stroke: var(--accent); }
-
-  .nav-item .ic {
-    width: 15px;
-    height: 15px;
-    flex-shrink: 0;
-    stroke: currentColor;
-    fill: none;
-    stroke-width: 1.6;
-    transition: stroke 0.12s ease;
-  }
-
-  .sidebar-spacer { flex: 1; }
-
-  .sidebar-bottom {
-    border-top: 1px solid var(--border);
-    padding-top: 10px;
-  }
-
-  main {
-    flex: 1;
-    min-width: 0;
-    padding: 46px 52px;
-    max-width: 760px;
-  }
-
-  .view { display: none; }
-  .view.active { display: block; }
-
-  h1 {
-    font-size: 23px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-    margin: 0 0 6px;
-    padding-left: 14px;
-    position: relative;
-  }
-
-  h1::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 4px;
-    bottom: 4px;
-    width: 3px;
-    border-radius: 2px;
-    background: var(--accent);
-  }
-
-  .lede {
-    color: var(--text-dim);
-    font-size: 13.5px;
-    line-height: 1.55;
-    margin: 0 0 28px;
-    padding-left: 14px;
-    max-width: 56ch;
-  }
-
-  .home-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 18px;
-  }
-
-  .home-head-text { flex: 1; min-width: 0; }
-
-  .splash-img {
-    border-radius: 12px;
-    height: 80px;
-    width: auto;
-    flex-shrink: 0;
-    margin-bottom: 24px;
-    image-rendering: pixelated;
-    filter: drop-shadow(0 6px 14px rgba(0,0,0,0.35));
-    transform: rotate(-4deg);
-    user-select: none;
-    pointer-events: none;
-  }
-
-  textarea#urls {
-    width: 100%;
-    height: 108px;
-    background: var(--bg-sunken);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 13px 15px;
-    color: var(--text);
-    font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 13px;
-    line-height: 1.6;
-    resize: vertical;
-    transition: border-color 0.12s ease;
-  }
-
-  textarea#urls::placeholder { color: var(--text-dim); }
-
-  textarea#urls:focus, input:focus, select:focus {
-    outline: none;
-    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-
-  .row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
-
-  .btn-primary {
-    background: var(--accent);
-    color: var(--accent-text);
-    border: none;
-    border-radius: 7px;
-    padding: 10px 18px;
-    font-size: 13.5px;
-    font-weight: 600;
-    box-shadow: 0 1px 0 rgba(0,0,0,0.08), 0 6px 16px color-mix(in srgb, var(--accent) 30%, transparent);
-    transition: transform 0.1s ease, filter 0.1s ease, box-shadow 0.1s ease;
-  }
-
-  .btn-primary:hover { filter: brightness(1.07); transform: translateY(-1px); }
-  .btn-primary:active { transform: translateY(0); }
-  .btn-primary:disabled { opacity: 0.5; cursor: default; transform: none; box-shadow: none; }
-
-  .hint {
-    font-size: 12px;
-    color: var(--text-dim);
-  }
-
-  #results { margin-top: 22px; display: flex; flex-direction: column; gap: 8px; }
-
-  .item {
-    border: 1px solid var(--border-soft);
-    border-radius: 10px;
-    padding: 13px 15px;
-    background: color-mix(in srgb, var(--bg-elev) 75%, transparent);
-    backdrop-filter: blur(14px) saturate(140%);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
-    transition: border-color 0.12s ease;
-  }
-
-  .item:hover { border-color: var(--border); }
-
-  .item-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .item-url {
-    font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 12px;
-    color: var(--text-dim);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .status-tag {
-    font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 10.5px;
-    font-weight: 500;
-    border-radius: 5px;
-    padding: 3px 8px;
-    flex-shrink: 0;
-    border: 1px solid transparent;
-  }
-
-  .status-tag.queued { color: var(--queued); background: color-mix(in srgb, var(--queued) 14%, transparent); }
-  .status-tag.processing { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
-  .status-tag.done { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
-  .status-tag.error { color: var(--error); background: color-mix(in srgb, var(--error) 14%, transparent); }
-
-  .item-title { margin-top: 10px; font-size: 13.5px; font-weight: 500; }
-
-  .formats { margin-top: 9px; display: flex; flex-wrap: wrap; gap: 6px; }
-
-  .fmt {
-    font-size: 11.5px;
-    font-family: "JetBrains Mono", ui-monospace, monospace;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 4px 8px;
-    color: var(--text-dim);
-    text-decoration: none;
-    background: var(--bg);
-    transition: border-color 0.12s ease, color 0.12s ease;
-  }
-
-  .fmt:hover { border-color: var(--accent); color: var(--accent); }
-
-  .fmt-size { margin-left: 5px; opacity: 0.7; }
-
-  .item-error { margin-top: 8px; font-size: 12.5px; color: var(--error); }
-
-  .debug-pre {
-    margin-top: 8px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px 10px;
-    font-size: 11px;
-    color: var(--text-dim);
-    overflow-x: auto;
-    white-space: pre-wrap;
-  }
-
-  .field-group {
-    border-bottom: 1px solid var(--border-soft);
-    padding: 22px 0;
-  }
-
-  .field-group:first-child { padding-top: 0; }
-  .field-group:last-child { border-bottom: none; }
-
-  .field-label {
-    font-size: 13.5px;
-    font-weight: 600;
-    margin-bottom: 3px;
-  }
-
-  .field-desc {
-    font-size: 12.5px;
-    color: var(--text-dim);
-    margin-bottom: 12px;
-    max-width: 52ch;
-    line-height: 1.5;
-  }
-
-  .segmented {
-    display: inline-flex;
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    overflow: hidden;
-    background: var(--bg-sunken);
-  }
-
-  .segmented button {
-    background: transparent;
-    border: none;
-    color: var(--text-dim);
-    padding: 7px 15px;
-    font-size: 12.5px;
-    font-weight: 500;
-    border-right: 1px solid var(--border);
-    transition: background 0.12s ease, color 0.12s ease;
-  }
-
-  .segmented button:last-child { border-right: none; }
-  .segmented button:hover { color: var(--text); }
-  .segmented button.sel { background: var(--accent); color: var(--accent-text); }
-  .segmented button.sel:hover { color: var(--accent-text); }
-
-  select.field-select {
-    background: var(--bg-sunken);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 9px 11px;
-    min-width: 220px;
-  }
-
-  .toggle-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .switch {
-    position: relative;
-    width: 38px;
-    height: 21px;
-    flex-shrink: 0;
-  }
-
-  .switch input { opacity: 0; width: 0; height: 0; }
-
-  .switch .track {
-    position: absolute;
-    inset: 0;
-    background: var(--bg-sunken);
-    border: 1px solid var(--border);
-    border-radius: 20px;
-    transition: background 0.15s, border-color 0.15s;
-  }
-
-  .switch .knob {
-    position: absolute;
-    top: 2px; left: 2px;
-    width: 15px; height: 15px;
-    border-radius: 50%;
-    background: var(--text-dim);
-    box-shadow: 0 1px 2px rgba(0,0,0,0.3);
-    transition: transform 0.15s, background 0.15s;
-  }
-
-  .switch input:checked + .track {
-    background: color-mix(in srgb, var(--accent) 30%, var(--bg-sunken));
-    border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  }
-  .switch input:checked ~ .knob { transform: translateX(17px); background: var(--accent); }
-
-  .instance-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
-
-  .instance-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px 11px;
-    background: var(--bg-sunken);
-    font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 12px;
-  }
-
-  .instance-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-  .instance-row button {
-    background: none;
-    border: none;
-    color: var(--text-dim);
-    font-size: 16px;
-    line-height: 1;
-    transition: color 0.12s ease;
-  }
-
-  .instance-row button:hover { color: var(--error); }
-
-  .inline-add {
-    display: flex;
-    gap: 8px;
-  }
-
-  input.text-input {
-    background: var(--bg-sunken);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 9px 11px;
-    flex: 1;
-    transition: border-color 0.12s ease;
-  }
-
-  input.text-input:focus { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
-
-  .btn-ghost {
-    background: var(--bg-elev);
-    border: 1px solid var(--border);
-    border-radius: 7px;
-    padding: 9px 14px;
-    font-size: 12.5px;
-    font-weight: 500;
-    color: var(--text);
-    transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
-  }
-
-  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-
-  .saved-flash {
-    font-size: 12px;
-    color: var(--success);
-    opacity: 0;
-    transition: opacity 0.2s;
-    margin-left: 10px;
-  }
-
-  .saved-flash.show { opacity: 1; }
-
-  main.wide { max-width: 980px; }
-
-  .clog-stage {
-    position: relative;
-    height: 65vh;
-    min-height: 340px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .clog-frame {
-    width: 100%;
-    height: 100%;
-    border-radius: 14px;
-    overflow: hidden;
-    border: 1px solid var(--border-soft);
-    background: var(--bg-sunken);
-    box-shadow: var(--shadow);
-  }
-
-  .clog-image {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
-  .clog-nav {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: color-mix(in srgb, var(--bg-elev) 70%, transparent);
-    backdrop-filter: blur(16px) saturate(150%);
-    -webkit-backdrop-filter: blur(16px) saturate(150%);
-    border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
-    color: var(--text);
-    z-index: 5;
-    transition: border-color 0.12s ease, color 0.12s ease, transform 0.12s ease;
-  }
-
-  .clog-nav svg {
-    width: 18px;
-    height: 18px;
-    stroke: currentColor;
-    fill: none;
-    stroke-width: 2;
-  }
-
-  .clog-nav.prev { left: 16px; }
-  .clog-nav.next { right: 16px; }
-
-  .clog-nav:hover { border-color: var(--accent); color: var(--accent); }
-  .clog-nav:active { transform: translateY(-50%) scale(0.94); }
-
-  .clog-nav:disabled {
-    opacity: 0.3;
-    pointer-events: none;
-  }
-
-  .clog-dots {
-    display: flex;
-    justify-content: center;
-    gap: 6px;
-    margin-top: 16px;
-  }
-
-  .clog-dots .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--border);
-    transition: background 0.12s ease, transform 0.12s ease;
-  }
-
-  .clog-dots .dot.sel { background: var(--accent); transform: scale(1.25); }
-
-  .clog-caption {
-    text-align: center;
-    margin-top: 22px;
-  }
-
-  .clog-ver {
-    display: inline-block;
-    font-family: "JetBrains Mono", ui-monospace, monospace;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--accent);
-    background: var(--accent-soft);
-    border-radius: 5px;
-    padding: 3px 9px;
-  }
-
-  .clog-date {
-    font-size: 11.5px;
-    color: var(--text-dim);
-    margin-top: 8px;
-    font-family: "JetBrains Mono", ui-monospace, monospace;
-  }
-
-  .clog-text {
-    font-size: 14px;
-    line-height: 1.6;
-    margin: 8px auto 0;
-    max-width: 52ch;
-  }
-
-  .prose p { font-size: 13.5px; line-height: 1.65; color: var(--text); max-width: 58ch; }
-  .prose h2 { font-size: 13.5px; font-weight: 600; margin: 28px 0 10px; }
-  .prose ul { margin: 0; padding-left: 18px; }
-  .prose li { font-size: 13px; line-height: 1.7; color: var(--text-dim); }
-  .prose li code { color: var(--text); }
-  .prose a.link { color: var(--accent); text-decoration: none; }
-  .prose a.link:hover { text-decoration: underline; }
-
-  .support-card {
-    border: 1px solid var(--border-soft);
-    border-radius: 10px;
-    padding: 17px 19px;
-    background: color-mix(in srgb, var(--bg-elev) 75%, transparent);
-    backdrop-filter: blur(14px) saturate(140%);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
-    margin-top: 14px;
-    transition: border-color 0.12s ease;
-  }
-
-  .support-card:hover { border-color: var(--border); }
-
-  .support-card .field-label { margin-bottom: 5px; }
-
-  @media (max-width: 720px) {
-    body { flex-direction: column; }
-    .sidebar {
-      position: relative;
-      width: auto;
-      height: auto;
-      margin: 12px;
-      flex-direction: row;
-      overflow-x: auto;
-      align-items: center;
-      top: 0;
-    }
-    .sidebar-spacer { display: none; }
-    nav.main-nav { flex-direction: row; }
-    .sidebar-bottom { border-top: none; border-left: 1px solid var(--border); padding-top: 0; padding-left: 10px; margin-left: 4px; }
-    main { padding: 28px 20px; max-width: none; }
-    .splash-img { display: none; }
-  }
-  .build-tag {
-    position: fixed;
-    bottom: 8px;
-    right: 8px;
-    font-size: 12px;
-    color: rgba(255, 255, 255, 0.4);
-    font-family: monospace;
-    pointer-events: none;
-    z-index: 999;
-  }
-  .remux-drop {
-    border: 1px dashed var(--border);
-    border-radius: 10px;
-    padding: 34px 18px;
-    text-align: center;
-    color: var(--text-dim);
-    font-size: 13px;
-    cursor: pointer;
-    background: var(--bg-sunken);
-    transition: border-color 0.12s ease, color 0.12s ease;
-  }
-  .remux-drop:hover, .remux-drop.drag { border-color: var(--accent); color: var(--text); }
-  .remux-drop.has-file { color: var(--text); }
-
-  .paste-toast {
-    position: fixed;
-    bottom: 24px;
-    left: 50%;
-    transform: translateX(-50%) translateY(20px);
-    background: var(--bg-elev);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 10px 12px 10px 16px;
-    font-size: 12.5px;
-    color: var(--text);
-    box-shadow: var(--shadow);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.15s ease, transform 0.15s ease;
-    z-index: 999;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .paste-toast.show {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-    pointer-events: auto;
-  }
-
-  .paste-toast-btn {
-    background: var(--accent);
-    color: var(--accent-text);
-    border: none;
-    border-radius: 5px;
-    padding: 5px 10px;
-    font-size: 11.5px;
-    font-weight: 600;
-  }
-</style>
+<meta name="twitter:title" content="toko">
+<meta name="twitter:description" content="paste a link, get the file. no ads, no tracking.">
+<meta name="twitter:image" content="https://toko-downloader.vercel.app/imgs/internals/og.png">
+<link rel="icon" href="imgs/internals/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="imgs/internals/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="imgs/internals/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
 </head>
-<body data-theme="dark">
-<div class="build-tag">build 0.4.0</div>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-remux" viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l1.8-1.4-1.8-3.1-2.2.8a7.5 7.5 0 0 0-2.6-1.5L14.2 3h-3.6l-.4 2.3a7.5 7.5 0 0 0-2.6 1.5l-2.2-.8-1.8 3.1 1.8 1.4a7.6 7.6 0 0 0 0 3l-1.8 1.4 1.8 3.1 2.2-.8a7.5 7.5 0 0 0 2.6 1.5l.4 2.3h3.6l.4-2.3a7.5 7.5 0 0 0 2.6-1.5l2.2.8 1.8-3.1z"/></symbol>
+    <symbol id="i-updates" viewBox="0 0 24 24"><path d="M12 3.5 13.8 9l5.7.2-4.5 3.5 1.6 5.5L12 15l-4.6 3.2L9 12.7 4.5 9.2l5.7-.2z"/></symbol>
+    <symbol id="i-about" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.1"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l2.8-2.8a4.5 4.5 0 0 0-6.4-6.4L11.6 6"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-2.8 2.8a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></symbol>
+    <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5.5" y="4.5" width="13" height="16" rx="2"/><path d="M9 4.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v.5a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM9 11h6M9 15h4"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9M4.5 4.5V9H9"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10.5l5-3v9l-5-3z"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.7"/><path d="M20.5 16l-5-5-9 8.5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3.5H7a1.5 1.5 0 0 0-1.5 1.5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3.5V8h4.5M9 14h6M12 11v6"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6.5 3v14a.5.5 0 0 0 .5.5h14M3 6.5h14a.5.5 0 0 1 .5.5v14"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-spinner" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5"/></symbol>
+    <symbol id="i-discord" viewBox="0 0 24 24"><path d="M19.3 5.4A16.6 16.6 0 0 0 15.2 4l-.5 1a15.4 15.4 0 0 0-5.4 0l-.5-1a16.6 16.6 0 0 0-4.1 1.4C2.1 9.3 1.4 13.1 1.7 16.9a16.7 16.7 0 0 0 5.1 2.6l1.1-1.7c-.6-.2-1.2-.5-1.7-.8l.4-.3a11.8 11.8 0 0 0 10.8 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5.1-2.6c.4-4.4-.7-8.2-3-11.5zM8.7 14.6c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1zm6.6 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1z"/></symbol>
+  </defs>
+</svg>
 
-<aside class="sidebar">
-  <div class="brand">to<span class="dot">·</span>ko</div>
+<a class="skip-link" href="#main">skip to content</a>
 
-  <div class="queue-widget" tabindex="0">
-    <div class="queue-pill" id="queuePill">
-      <span class="ring"></span>
-      <span>queue</span>
-      <span class="queue-count" id="queueCount">0</span>
-    </div>
-    <div class="queue-drop" id="queueDrop">
-      <div class="queue-drop-empty" id="queueDropEmpty">nothing queued yet</div>
-      <div id="queueDropList"></div>
-    </div>
-  </div>
-
-  <nav class="main-nav">
-    <button class="nav-item active" data-view="home">
-      <svg class="ic" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10v9h12v-9"/></svg>
-      home
-    </button>
-    <button class="nav-item" data-view="remux">
-      <svg class="ic" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17v3h3l5.3-5.3a4 4 0 0 0 5.4-5.4l-2.1 2.1-2-2z"/></svg>
-      remux
-    </button>
-    <button class="nav-item" data-view="about">
-      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><path d="M12 7.6v.1"/></svg>
-      about
-    </button>
-    <button class="nav-item" data-view="settings">
-      <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 13.5c.1-.5.1-1 0-1.5l1.6-1.3-1.5-2.6-1.9.6a7.6 7.6 0 0 0-1.3-.8l-.3-2H10l-.3 2c-.5.2-.9.5-1.3.8l-1.9-.6-1.5 2.6L6.6 12c-.1.5-.1 1 0 1.5L5 14.8l1.5 2.6 1.9-.6c.4.3.8.6 1.3.8l.3 2h4l.3-2c.5-.2.9-.5 1.3-.8l1.9.6 1.5-2.6z"/></svg>
-      settings
-    </button>
-    <button class="nav-item" data-view="changelog">
-      <svg class="ic" viewBox="0 0 24 24"><path d="M5 4h14v16l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M8 9h8"/><path d="M8 13h8"/></svg>
-      changelog
-    </button>
+<header class="topbar">
+  <a class="brand" href="#/" aria-label="toko, home">
+    <img src="imgs/internals/logo.png" alt="" width="28" height="28">
+    <span>toko</span>
+  </a>
+  <nav class="nav" aria-label="main">
+    <a class="tab" href="#/" data-route="home">save<span class="tab-badge" data-badge hidden></span></a>
+    <a class="tab" href="#/remux" data-route="remux">remux</a>
+    <a class="tab" href="#/settings" data-route="settings">settings</a>
+    <a class="tab" href="#/updates" data-route="updates">updates</a>
+    <a class="tab" href="#/about" data-route="about">about</a>
   </nav>
+</header>
 
-  <div class="sidebar-spacer"></div>
+<main class="main" id="main" tabindex="-1">
 
-  <div class="sidebar-bottom">
-    <nav class="main-nav">
-
-      <button class="nav-item" data-view="support">
-        <svg class="ic" viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="8.5"/>
-          <path d="M9.2 9.2a2.8 2.8 0 0 1 5.4 1c0 1.8-2.6 1.8-2.6 3.6"/>
-          <path d="M12 17v.1"/>
-        </svg>
-        support
-      </button>
-
-      <a
-        class="nav-item"
-        href="https://discord.gg/AGd3PgxwMA"
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-      <svg class="ic" viewBox="0 0 24 24" fill="currentColor">
-        <path d="M20.317 4.37a19.8 19.8 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.3 18.3 0 0 0-5.487 0 13 13 0 0 0-.617-1.25.08.08 0 0 0-.079-.037A19.7 19.7 0 0 0 3.677 4.37a.1.1 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.08.08 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.08.08 0 0 0 .084-.028 14 14 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13 13 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10 10 0 0 0 .372-.292.07.07 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.07.07 0 0 1 .078.01q.181.149.373.292a.077.077 0 0 1-.006.127 12.3 12.3 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.08.08 0 0 0 .084.028 19.8 19.8 0 0 0 6.002-3.03a.08.08 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.06.06 0 0 0-.031-.03M8.02 15.33c-1.182 0-2.157-1.085-2.157-2.419c0-1.333.956-2.419 2.157-2.419c1.21 0 2.176 1.096 2.157 2.42c0 1.333-.956 2.418-2.157 2.418m7.975 0c-1.183 0-2.157-1.085-2.157-2.419c0-1.333.955-2.419 2.157-2.419c1.21 0 2.176 1.096 2.157 2.42c0 1.333-.946 2.418-2.157 2.418"/>
-      </svg>
-        discord
-      </a>
-
-    </nav>
-  </div>
-</aside>
-
-<main>
-
-  <section class="view active" id="view-home">
-    <div class="home-head">
-      <div class="home-head-text">
-        <h1>download yo shi</h1>
-        <p class="lede">u can do batch downloads too 👀</p>
+    <!-- save -->
+    <section class="view home" data-view="home" aria-labelledby="home-title">
+      <div class="intro">
+        <img class="mascot" data-mascot alt="" width="56" height="56" hidden>
+        <div class="intro-text">
+          <h1 class="headline" id="home-title" data-reveal>save anything.</h1>
+          <p class="lede">
+            paste links from
+            <button class="inline-link" type="button" id="servicesToggle" aria-expanded="false" aria-controls="servicesList">15 services</button>.
+            one at a time, or a hundred at once.
+          </p>
+        </div>
+        <div class="services-list" id="servicesList" hidden></div>
       </div>
-      <img class="splash-img" id="splashImg" src="" alt="" />
-    </div>
 
-    <textarea style="resize: none;" id="urls" placeholder="we got insta, tiktok, youtube, x, reddit, streamable and soundcloud supported"></textarea>
-    <div class="row">
-      <button class="btn-primary" id="go">download em</button>
-      <span class="hint" id="settingsHint"></span>
-    </div>
+      <form class="composer" id="linkForm" novalidate>
+        <div class="composer-field">
+          <label class="sr-only" for="urls">links, one per line</label>
+          <textarea id="urls" rows="3" placeholder="paste one link, or a whole list" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></textarea>
+          <button class="icon-button clear" type="button" id="clearInput" aria-label="clear" hidden>
+            <svg class="icon sm" aria-hidden="true"><use href="#i-x"/></svg>
+          </button>
+        </div>
+        <div class="composer-bar">
+          <div class="switcher" role="group" aria-label="what to save" id="modeSwitch">
+            <button type="button" data-mode="auto" aria-pressed="true">media</button>
+            <button type="button" data-mode="audio" aria-pressed="false">audio only</button>
+          </div>
+          <span class="select-wrap" id="qualityWrap">
+            <select class="select" data-quality-select aria-label="maximum quality"></select>
+          </span>
+          <span class="spacer"></span>
+          <span class="counter" id="linkCount" aria-live="polite"></span>
+          <button class="icon-button paste" type="button" id="pasteBtn" aria-label="paste from clipboard" title="paste from clipboard">
+            <span class="swap" data-state="a">
+              <svg class="icon sm a" aria-hidden="true"><use href="#i-paste"/></svg>
+              <svg class="icon sm b" aria-hidden="true"><use href="#i-check"/></svg>
+            </span>
+          </button>
+          <button class="button primary go" type="submit" id="goBtn">
+            <span class="label">download</span>
+            <span class="swap" data-state="a">
+              <svg class="icon sm a arrow" aria-hidden="true"><use href="#i-arrow"/></svg>
+              <svg class="icon sm b spin" aria-hidden="true"><use href="#i-spinner"/></svg>
+            </span>
+          </button>
+        </div>
+      </form>
 
-    <div id="results"></div>
-  </section>
+      <p class="form-msg" id="formMsg" role="status" aria-live="polite"></p>
 
-  <section class="view" id="view-remux">
-    <h1>remux</h1>
-    <p class="lede">upload a file with formatting issues and get a fixed copy back. same codecs, no re-encode, fully local!!!.</p>
+      <section class="results-wrap" id="resultsSection" aria-labelledby="results-title" hidden>
+        <div class="results-head">
+          <h2 id="results-title">queue <span class="count" id="resultsCount"></span></h2>
+          <button class="button small" type="button" id="downloadAll" hidden>
+            <svg class="icon sm" aria-hidden="true"><use href="#i-download"/></svg><span>download all</span>
+          </button>
+          <button class="button small bare" type="button" id="clearResults">clear</button>
+        </div>
+        <ul class="results" id="results"></ul>
+      </section>
+    </section>
 
-    <div class="remux-drop" id="remuxDrop">
-      <input type="file" id="remuxFile" hidden />
-      <div class="remux-drop-text" id="remuxDropText">drop a file here or click to browse</div>
-    </div>
+    <!-- remux -->
+    <section class="view remux" data-view="remux" aria-labelledby="remux-title" hidden>
+      <div class="view-head">
+        <h1 id="remux-title" data-reveal>remux</h1>
+        <p>fix, convert, crop or shrink a file. it never leaves your device.</p>
+      </div>
+      <div class="remux-inner">
+        <div id="remuxStart">
+          <label class="dropzone" id="remuxDrop">
+            <input type="file" id="remuxFile" accept="video/*,audio/*,.mkv,.mov,.ts,.flv,.avi,.m4a,.opus,.ogg,.flac,.wav">
+            <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>
+            <strong>drop or choose a file</strong>
+            <small>any video or audio file</small>
+          </label>
+          <div class="explain">
+            <div>
+              <svg class="icon" aria-hidden="true"><use href="#i-remux"/></svg>
+              <h3>what is this?</h3>
+              <p>fixes files that won't play, won't import into an editor, or show the wrong length. it can also change the format, crop, or shrink a file to fit an upload limit.</p>
+            </div>
+            <div>
+              <svg class="icon" aria-hidden="true"><use href="#i-bolt"/></svg>
+              <h3>is it lossless?</h3>
+              <p>a plain remux copies the streams as they are, so nothing is lost. cropping, compressing or extracting audio re-encodes.</p>
+            </div>
+            <div>
+              <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>
+              <h3>is it private?</h3>
+              <p>yes. ffmpeg runs inside your browser. the converter loads from unpkg.com the first time; your file is never uploaded.</p>
+            </div>
+          </div>
+        </div>
 
-    <div class="row" style="flex-wrap:wrap;gap:16px;">
-      <label class="hint" style="display:flex;align-items:center;gap:6px;">
-        format
-        <select class="field-select" id="remuxFormat" style="min-width:110px;">
-          <option value="keep">keep</option>
-          <option value="mp4">mp4</option>
-          <option value="webm">webm</option>
-          <option value="mov">mov</option>
-          <option value="mkv">mkv</option>
-        </select>
-      </label>
-      <label class="hint" style="display:flex;align-items:center;gap:6px;">
-        <button class="btn-ghost" id="remuxCropBtn" type="button">set crop</button>
-        <span id="remuxCropHint">no crop</span>
-      </label>
-      <label class="hint" style="display:flex;align-items:center;gap:6px;">
-        <input type="checkbox" id="remuxCompressToggle" />
-        compress to
-        <input type="number" id="remuxCompressSize" class="text-input" style="width:64px;padding:6px 8px;" min="1" value="10" disabled />
-        mb
-      </label>
-    </div>
+        <div id="remuxPanel" hidden>
+          <div class="file-row">
+            <svg class="icon" aria-hidden="true"><use href="#i-file"/></svg>
+            <div class="file-meta">
+              <div class="file-name" id="remuxName"></div>
+              <div class="file-info" id="remuxInfo"></div>
+            </div>
+            <button class="button small bare" type="button" id="remuxChange">change</button>
+          </div>
 
-    <div class="row">
-      <button class="btn-primary" id="remuxGo" disabled>fix file</button>
-      <span class="hint" id="remuxHint"></span>
-    </div>
-  </section>
+          <div class="remux-options">
+            <div class="row">
+              <div class="row-text"><div class="row-title">format</div></div>
+              <span class="select-wrap">
+                <select class="select" id="remuxFormat" aria-label="output format">
+                  <option value="keep">same as input</option>
+                  <option value="mp4">mp4</option>
+                  <option value="mkv">mkv</option>
+                  <option value="mov">mov</option>
+                  <option value="webm">webm</option>
+                  <option value="m4a">m4a, audio only</option>
+                  <option value="mp3">mp3, audio only</option>
+                </select>
+              </span>
+            </div>
+            <div class="row" id="remuxCropRow">
+              <div class="row-text">
+                <div class="row-title">crop</div>
+                <div class="file-info" id="remuxCropDesc">full frame</div>
+              </div>
+              <button class="button small bare" type="button" id="remuxCropClear" hidden>remove</button>
+              <button class="button small" type="button" id="remuxCropBtn">
+                <svg class="icon sm" aria-hidden="true"><use href="#i-crop"/></svg>set
+              </button>
+            </div>
+            <div class="row">
+              <div class="row-text"><div class="row-title">fit under</div></div>
+              <span class="number">
+                <input class="input" type="number" id="remuxSize" min="1" max="4000" step="1" value="10" disabled aria-label="target size in megabytes">mb
+              </span>
+              <label class="toggle"><input type="checkbox" id="remuxCompress" aria-label="compress to a target size"><span></span></label>
+            </div>
+          </div>
 
-  <section class="view" id="view-about">
-      <h1>about toko</h1>
-      <p class="lede">a <a href="https://cobalt.tools?ref=toko:3">cobalt.tools</a> inspired downloader</p>
-      <div class="prose">
-      <span class="dim">this is for nerds so baibai</span>
-        <h2>how its put together</h2>
-        <ul>
-          <li>each source lives in its own extractor file exporting <code>match(url)</code> and <code>extract(url)</code></li>
-          <li>a queue manager runs up to four extractions concurrently and keeps an in-memory job store</li>
-          <li>the api exposes <code>POST /api/batch</code> to submit urls and <code>GET /api/batch/:id</code> to poll status</li>
-        </ul>
+          <div class="run-row">
+            <button class="button primary" type="button" id="remuxGo">process</button>
+            <span class="run-mode" id="remuxMode"></span>
+          </div>
+
+          <div class="remux-status" id="remuxStatus" hidden>
+            <div class="bar" id="remuxBar"><span></span></div>
+            <div class="progress-row">
+              <span class="text" id="remuxText"></span>
+              <button class="button small bare" type="button" id="remuxCancel">cancel</button>
+            </div>
+          </div>
+          <p class="dl-msg" id="remuxMsg" role="status" aria-live="polite"></p>
+        </div>
       </div>
     </section>
 
-  <section class="view" id="view-settings">
-    <h1>settings</h1>
-    <p class="lede">stored locally in ur browser<span class="saved-flash" id="savedFlash">saved</span></p>
-
-    <div class="field-group">
-      <div class="field-label">theme</div>
-      <div class="field-desc">switch switch tokos theme.</div>
-      <div class="segmented" id="themeSeg">
-        <button data-theme="dark">dark <- default</button>
-        <button data-theme="light">light <- ow my eyes</button>
-        <button data-theme="amoled">amoled <- cool</button>
-        <button data-theme="gruvbox">gruvbox <- oranges</button>
-        <button data-theme="catgirl">ou shii <- 👀</button>
+    <!-- settings -->
+    <section class="view" data-view="settings" aria-labelledby="settings-title" hidden>
+      <div class="view-head">
+        <h1 id="settings-title" data-reveal>settings</h1>
+        <p>stored in this browser only.</p>
       </div>
-    </div>
 
-    <div class="field-group">
-      <div class="field-label">quality forcer</div>
-      <div class="field-desc">always request this quality when a source offers a choice, instead of picking the best available.</div>
-      <select class="field-select" id="qualitySelect">
-        <option value="auto">auto (best available)</option>
-        <option value="2160">2160p</option>
-        <option value="1080">1080p</option>
-        <option value="720">720p</option>
-        <option value="480">480p 🫩</option>
-        <option value="audio">audio only</option>
-      </select>
-    </div>
-
-    <div class="field-group">
-      <div class="field-label">metadata</div>
-      <div class="field-desc">embed available media metadata into downloaded files where the format supports it.</div>
-      <div class="toggle-row">
-        <label class="switch">
-          <input type="checkbox" id="metadataToggle" />
-          <span class="track"></span>
-          <span class="knob"></span>
-        </label>
-        <span class="hint" id="metadataState">off</span>
+      <div class="section">
+        <h2>downloads</h2>
+        <div class="row">
+          <div class="row-text"><div class="row-title">max video quality</div></div>
+          <span class="select-wrap"><select class="select" data-quality-select aria-label="max video quality"></select></span>
+        </div>
+        <p class="hint">toko picks the best quality up to this. every other quality stays one click away.</p>
+        <div class="row">
+          <div class="row-text"><div class="row-title">save right away</div></div>
+          <label class="toggle"><input type="checkbox" data-setting="autoDownload" aria-label="save right away"><span></span></label>
+        </div>
+        <p class="hint">when you paste a single link, the file starts saving as soon as it's ready.</p>
+        <div class="row">
+          <div class="row-text"><div class="row-title">embed metadata</div></div>
+          <label class="toggle"><input type="checkbox" data-setting="metadata" aria-label="embed metadata"><span></span></label>
+        </div>
+        <p class="hint">writes title, author and date into the file where the format allows it.</p>
       </div>
-    </div>
 
-    <div class="field-group">
-      <div class="field-label">instances</div>
-      <div class="field-desc">additional toko instances to fall back to if this ones extractors fail.</div>
-      <div class="instance-list" id="instanceList"></div>
-      <div class="inline-add">
-        <input class="text-input" id="instanceInput" placeholder="https://toko-downloader.vercel.app" />
-        <button class="btn-ghost" id="instanceAdd">add</button>
+      <div class="section">
+        <h2>saving</h2>
+        <div class="row">
+          <div class="row-text"><div class="row-title">method</div></div>
+          <span class="select-wrap">
+            <select class="select" data-setting="downloadMethod" aria-label="download method">
+              <option value="page">in page</option>
+              <option value="browser">browser</option>
+            </select>
+          </span>
+        </div>
+        <p class="hint">"in page" shows progress and errors here. "browser" hands files to your browser's downloads, better for huge files.</p>
+        <div class="row">
+          <div class="row-text"><div class="row-title">file names</div></div>
+          <span class="select-wrap">
+            <select class="select" data-setting="filenameStyle" aria-label="file name style">
+              <option value="detailed">title (quality)</option>
+              <option value="title">title</option>
+              <option value="service">title (quality, service)</option>
+            </select>
+          </span>
+        </div>
+        <p class="hint" id="filenamePreview"></p>
       </div>
-    </div>
 
-    <div class="field-group">
-      <div class="field-label">local processing</div>
-      <div class="field-desc">download direct media links in this browser when the source provides one.</div>
-      <div class="toggle-row">
-        <label class="switch">
-          <input type="checkbox" id="localToggle" />
-          <span class="track"></span>
-          <span class="knob"></span>
-        </label>
-        <span class="hint" id="localState">off</span>
+      <div class="section">
+        <h2>interface</h2>
+        <div class="row">
+          <div class="row-text"><div class="row-title">mascot</div></div>
+          <label class="toggle"><input type="checkbox" data-setting="mascot" aria-label="show mascot"><span></span></label>
+        </div>
+        <div class="row">
+          <div class="row-text"><div class="row-title">suggest copied links</div></div>
+          <label class="toggle"><input type="checkbox" data-setting="clipboardHints" aria-label="suggest copied links"><span></span></label>
+        </div>
+        <p class="hint">offers to paste a link you just copied, once you've allowed clipboard access.</p>
       </div>
-    </div>
 
-    <div class="field-group">
-      <div class="field-label">enable debug for NERDS 🤓</div>
-      <div class="field-desc">show raw job payloads under each result and log queue events to the console.</div>
-      <div class="toggle-row">
-        <label class="switch">
-          <input type="checkbox" id="debugToggle" />
-          <span class="track"></span>
-          <span class="knob"></span>
-        </label>
-        <span class="hint" id="debugState">off</span>
+      <div class="section">
+        <h2>instances</h2>
+        <ul class="instances" id="instanceList"></ul>
+        <form class="add-instance" id="instanceForm" novalidate>
+          <label class="sr-only" for="instanceInput">instance address</label>
+          <input class="input" id="instanceInput" type="url" inputmode="url" placeholder="https://toko.example.com" autocomplete="off" spellcheck="false">
+          <button class="button" type="submit">add</button>
+        </form>
+        <p class="hint">if a link fails here, toko retries it on these instances, in order.</p>
       </div>
-    </div>
-  </section>
 
-  <section class="view" id="view-changelog">
-    <h1>changelog</h1>
-    <p class="lede">what the changes are n shi</p>
-
-    <div class="clog-stage">
-      <button class="clog-nav prev" id="clogPrev" aria-label="previous release">
-        <svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></svg>
-      </button>
-      <div class="clog-frame">
-        <img class="clog-image" id="clogImage" src="" alt="" />
+      <div class="section">
+        <h2>advanced</h2>
+        <div class="row">
+          <div class="row-text"><div class="row-title">debug</div></div>
+          <label class="toggle"><input type="checkbox" data-setting="debug" aria-label="debug"><span></span></label>
+        </div>
+        <p class="hint">shows raw responses under each result and logs to the console.</p>
+        <div class="row">
+          <div class="row-text"><div class="row-title">reset everything</div></div>
+          <button class="button small danger" type="button" id="resetSettings">reset</button>
+        </div>
       </div>
-      <button class="clog-nav next" id="clogNext" aria-label="next release">
-        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
-      </button>
-    </div>
+    </section>
 
-    <div class="clog-dots" id="clogDots"></div>
+    <!-- updates -->
+    <section class="view" data-view="updates" aria-labelledby="updates-title" hidden>
+      <div class="view-head">
+        <h1 id="updates-title" data-reveal>updates</h1>
+      </div>
+      <ol class="releases" id="releases"></ol>
+    </section>
 
-    <div class="clog-caption">
-      <div class="clog-ver" id="clogVer"></div>
-      <div class="clog-date" id="clogDate"></div>
-      <div class="clog-text" id="clogText"></div>
-    </div>
-  </section>
+    <!-- about -->
+    <section class="view" data-view="about" aria-labelledby="about-title" hidden>
+      <div class="view-head">
+        <h1 id="about-title" data-reveal>about</h1>
+        <p>toko <span data-version></span></p>
+      </div>
+      <div class="prose">
+        <p>toko saves videos, audio and photos from the internet. paste a link, or a whole list, and get the file. no ads, no tracking, no accounts, and it's open source.</p>
 
-  <section class="view" id="view-support">
-    <h1>support</h1>
-    <p class="lede">donate to us!!</p>
-    <div class="support-card">
-      <div class="field-label">currently...</div>
-      <div class="field-desc">we dont have any donation system set up. if we get more popular we will 100% do so.</div>
-    </div>
-    <div class="support-card">
-      <div class="field-label">issue on the website?</div>
-      <div class="field-desc">open an issue on the <a href="https://github.com/atmo1lost/toko">repo</a>, or reach out through where ever you found the website on.</div>
-    </div>
-    <p class="field-desc">&lt;3 from <a href="https://github.com/atmo1lost">atmoss</a> & <a href="https://github.com/meowmrrrp">meowcorp</a> (basically me)</p>
-  </section>
+        <h2>supported services</h2>
+        <table class="service-table"><tbody id="serviceTable"></tbody></table>
+
+        <h2>privacy</h2>
+        <ul>
+          <li><strong>no ads, analytics or cookies.</strong> settings live in your browser.</li>
+          <li><strong>links are kept in memory</strong> for at most 15 minutes, only to show progress. nothing is logged or stored.</li>
+          <li><strong>files stream straight through</strong> the server to you. they are never saved.</li>
+          <li><strong>remux runs on your device.</strong> files never leave it.</li>
+        </ul>
+
+        <h2>questions</h2>
+        <div class="faq">
+          <details><summary>a link failed. what now?</summary><p>try again in a minute, services sometimes rate limit servers. if a whole service keeps failing, add a fallback instance in settings or tell us on discord.</p></details>
+          <details><summary>why mp4 when the site said webm?</summary><p>toko merges video and audio into mp4 so it plays everywhere. audio is saved as m4a.</p></details>
+          <details><summary>can i save private posts?</summary><p>no. toko only fetches what anyone can see without logging in.</p></details>
+          <details><summary>is this legal?</summary><p>toko is a tool, like "save as" in a browser. you're responsible for what you download and how you use it. respect creators and copyright.</p></details>
+          <details><summary>can i host my own?</summary><p>yes. it's a small node.js app: <code>npm install</code> then <code>npm start</code>. the readme on github covers deployment.</p></details>
+        </div>
+
+        <h2>community</h2>
+        <p><a href="https://discord.gg/AGd3PgxwMA" target="_blank" rel="noopener noreferrer">discord</a> for help, bugs and ideas. <a href="https://github.com/vqol/toko" target="_blank" rel="noopener noreferrer">github</a> for the source code and issues.</p>
+        <p>&lt;3 from <a href="https://github.com/atmo1lost" target="_blank" rel="noopener noreferrer">atmoss</a> &amp; <a href="https://github.com/meowmrrrp" target="_blank" rel="noopener noreferrer">meowcorp</a>.</p>
+      </div>
+    </section>
 
 </main>
 
-<div class="crop-modal" id="cropModal">
-  <div class="crop-modal-inner">
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<dialog id="cropDialog" aria-labelledby="crop-title">
+  <div class="dialog-head">
+    <h2 id="crop-title">crop</h2>
+    <button class="icon-button" type="button" data-close aria-label="close"><svg class="icon sm" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dialog-body">
     <div class="crop-stage" id="cropStage">
-      <img id="cropImg" style="display:none;" />
-      <video id="cropVideo" style="display:none;" muted playsinline controls></video>
+      <video id="cropVideo" muted playsinline preload="metadata"></video>
       <div class="crop-box" id="cropBox">
-        <div class="crop-handle nw"></div>
-        <div class="crop-handle ne"></div>
-        <div class="crop-handle sw"></div>
-        <div class="crop-handle se"></div>
+        <span class="crop-handle nw" data-handle="nw"></span>
+        <span class="crop-handle ne" data-handle="ne"></span>
+        <span class="crop-handle sw" data-handle="sw"></span>
+        <span class="crop-handle se" data-handle="se"></span>
       </div>
     </div>
-    <div class="row" style="justify-content:flex-end;">
-      <button class="btn-ghost" id="cropCancel">cancel</button>
-      <button class="btn-primary" id="cropConfirm">use crop</button>
+    <div class="switcher crop-ratios" id="cropRatios" role="group" aria-label="aspect ratio">
+      <button type="button" data-ratio="free" aria-pressed="true">free</button>
+      <button type="button" data-ratio="1" aria-pressed="false">1:1</button>
+      <button type="button" data-ratio="1.7778" aria-pressed="false">16:9</button>
+      <button type="button" data-ratio="0.5625" aria-pressed="false">9:16</button>
+      <button type="button" data-ratio="1.3333" aria-pressed="false">4:3</button>
+      <button type="button" data-ratio="0.8" aria-pressed="false">4:5</button>
     </div>
   </div>
-</div>
-
-<script>
-(() => {
-  const DEFAULT_SETTINGS = {
-    theme: "dark",
-    quality: "auto",
-    metadata: false,
-    localProcessing: false,
-    debug: false,
-    instances: [],
-  };
-
-  const state = {
-    settings: loadSettings(),
-    queueItems: [],
-    activeBatches: new Set(),
-  };
-  state.remuxCropRect = null;
-
-  function loadSettings() {
-    try {
-      const raw = localStorage.getItem("toko:settings");
-      if (!raw) return { ...DEFAULT_SETTINGS };
-      return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
-    } catch {
-      return { ...DEFAULT_SETTINGS };
-    }
-  }
-
-  function saveSettings() {
-    localStorage.setItem("toko:settings", JSON.stringify(state.settings));
-    flashSaved();
-  }
-
-  function flashSaved() {
-    const el = document.getElementById("savedFlash");
-    el.classList.add("show");
-    clearTimeout(flashSaved._t);
-    flashSaved._t = setTimeout(() => el.classList.remove("show"), 1000);
-  }
-
-  const CHANGELOG = [
-    {
-      ver: "v0.4.0",
-      date: "2026-09-14",
-      image: "https://c4.wallpaperflare.com/wallpaper/748/833/77/lucky-star-windows-xp-anime-izumi-konata-technology-windows-hd-art-wallpaper-preview.jpg",
-      text: "add remux photo cropping, file format choice, remux eta, download filesize estimate and a secret theme 👀"
-    },
-    {
-      ver: "v0.3.0",
-      date: "2026-09-11",
-      image: "imgs/changelog/3.png",
-      text: "i added remux (file format fixing), X, streamable and reddit downloading, fixed vercel deployment not downloading videos, fixed a BUNCH of security flaws, removed duplicate downloads and picked the one with audio, fixed streaming downloads and you can now download from youtube playlists."
-    },
-    {
-      ver: "v0.2.0",
-      date: "2026-09-09 🤯",
-      image: "imgs/changelog/2.gif",
-      text: "second update!!1!!1!1! | added insta scraping andddddd splashes at start of screen and favicon blah blah blah blah blha"
-    },
-    {
-      ver: "v0.1.0",
-      date: "2026-09-07 or 08 i forgot",
-      image: "imgs/changelog/1.png",
-      text: "first release!!!! | tiktok: buggy | youtube: works! but yah "
-    },
-  ];
-
-  const SPLASHES = [
-    "imgs/splash/luckystarsplash1.png",
-    "imgs/splash/luckystarsplash2.png",
-    "imgs/splash/luckystarsplash3.png",
-    "imgs/splash/luckystarsplash4.jpg",
-  ];
-
-  function pickSplash() {
-    const img = document.getElementById("splashImg");
-    if (!SPLASHES.length) return;
-    const pick = SPLASHES[Math.floor(Math.random() * SPLASHES.length)];
-    img.src = pick;
-    img.alt = "splash";
-  }
-
-  function showView(name) {
-    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
-    document.getElementById("view-" + name).classList.add("active");
-    document.querySelectorAll(".nav-item").forEach(b => {
-      b.classList.toggle("active", b.dataset.view === name);
-    });
-    document.querySelector("main").classList.toggle("wide", name === "changelog");
-  }
-
-  document.querySelectorAll(".nav-item").forEach(btn => {
-    btn.addEventListener("click", () => showView(btn.dataset.view));
-  });
-
-  function applyTheme(theme) {
-    document.body.setAttribute("data-theme", theme);
-    document.querySelectorAll("#themeSeg button").forEach(b => {
-      b.classList.toggle("sel", b.dataset.theme === theme);
-    });
-  }
-
-  document.getElementById("themeSeg").addEventListener("click", (e) => {
-    const btn = e.target.closest("button");
-    if (!btn) return;
-    state.settings.theme = btn.dataset.theme;
-    applyTheme(state.settings.theme);
-    saveSettings();
-  });
-
-  function bindToggle(id, key, labelId) {
-    const el = document.getElementById(id);
-    const label = document.getElementById(labelId);
-    el.checked = !!state.settings[key];
-    label.textContent = el.checked ? "on" : "off";
-    el.addEventListener("change", () => {
-      state.settings[key] = el.checked;
-      label.textContent = el.checked ? "on" : "off";
-      saveSettings();
-      renderSettingsHint();
-    });
-  }
-
-  bindToggle("metadataToggle", "metadata", "metadataState");
-  bindToggle("localToggle", "localProcessing", "localState");
-  bindToggle("debugToggle", "debug", "debugState");
-
-  const qualitySelect = document.getElementById("qualitySelect");
-  qualitySelect.value = state.settings.quality;
-  qualitySelect.addEventListener("change", () => {
-    state.settings.quality = qualitySelect.value;
-    saveSettings();
-    renderSettingsHint();
-  });
-
-  function renderInstances() {
-    const list = document.getElementById("instanceList");
-    if (!state.settings.instances.length) {
-      list.innerHTML = "";
-      return;
-    }
-    list.innerHTML = state.settings.instances.map((inst, i) => `
-      <div class="instance-row">
-        <span>${escapeHtml(inst)}</span>
-        <button data-i="${i}" title="remove">&times;</button>
-      </div>
-    `).join("");
-    list.querySelectorAll("button").forEach(b => {
-      b.addEventListener("click", () => {
-        state.settings.instances.splice(Number(b.dataset.i), 1);
-        renderInstances();
-        saveSettings();
-      });
-    });
-  }
-
-  document.getElementById("instanceAdd").addEventListener("click", () => {
-    const input = document.getElementById("instanceInput");
-    const val = input.value.trim();
-    if (!val) return;
-    const instance = normalizeInstance(val);
-    if (!instance) return;
-    state.settings.instances.push(instance);
-    input.value = "";
-    renderInstances();
-    saveSettings();
-  });
-
-  function renderSettingsHint() {
-    const bits = [];
-    if (state.settings.quality !== "auto") bits.push(state.settings.quality === "audio" ? "audio only" : state.settings.quality + "p forced");
-    if (state.settings.metadata) bits.push("metadata on");
-    if (state.settings.localProcessing) bits.push("local processing on");
-    document.getElementById("settingsHint").textContent = bits.join(" · ");
-  }
-
-  let clogIndex = 0;
-
-  function renderChangelog() {
-    if (!CHANGELOG.length) return;
-    const e = CHANGELOG[clogIndex];
-
-    document.getElementById("clogImage").src = e.image;
-    document.getElementById("clogImage").alt = `${e.ver} preview`;
-    document.getElementById("clogVer").textContent = e.ver;
-    document.getElementById("clogDate").textContent = e.date;
-    document.getElementById("clogText").textContent = e.text;
-
-    document.getElementById("clogPrev").disabled = clogIndex === 0;
-    document.getElementById("clogNext").disabled = clogIndex === CHANGELOG.length - 1;
-
-    document.getElementById("clogDots").innerHTML = CHANGELOG.map((_, i) =>
-      `<span class="dot${i === clogIndex ? " sel" : ""}"></span>`
-    ).join("");
-  }
-
-  document.getElementById("clogPrev").addEventListener("click", () => {
-    if (clogIndex > 0) { clogIndex--; renderChangelog(); }
-  });
-
-  document.getElementById("clogNext").addEventListener("click", () => {
-    if (clogIndex < CHANGELOG.length - 1) { clogIndex++; renderChangelog(); }
-  });
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, c => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    }[c]));
-  }
-
-  function formatBytes(bytes) {
-    if (!bytes || bytes <= 0) return "";
-    const units = ["B", "KB", "MB", "GB"];
-    let value = bytes;
-    let unit = 0;
-    while (value >= 1024 && unit < units.length - 1) {
-      value /= 1024;
-      unit++;
-    }
-    return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)}${units[unit]}`;
-  }
-
-  function formatEta(seconds) {
-    if (!Number.isFinite(seconds) || seconds < 0) return "…";
-    if (seconds < 1) return "<1s";
-    if (seconds < 60) return `${Math.ceil(seconds)}s`;
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.ceil(seconds % 60);
-    if (mins < 60) return `${mins}m ${secs}s`;
-    const hrs = Math.floor(mins / 60);
-    return `${hrs}h ${mins % 60}m`;
-  }
-
-  function renderQueueWidget() {
-    const active = state.queueItems.filter(i => i.status === "queued" || i.status === "processing");
-    document.getElementById("queueCount").textContent = state.queueItems.length;
-    document.getElementById("queuePill").classList.toggle("active", active.length > 0);
-
-    const dropList = document.getElementById("queueDropList");
-    const dropEmpty = document.getElementById("queueDropEmpty");
-    if (!state.queueItems.length) {
-      dropEmpty.style.display = "block";
-      dropList.innerHTML = "";
-      return;
-    }
-    dropEmpty.style.display = "none";
-    dropList.innerHTML = state.queueItems.slice().reverse().map(item => `
-      <div class="queue-row">
-        <span class="qs ${item.status}"></span>
-        <span class="qurl">${escapeHtml(item.url)}</span>
-      </div>
-    `).join("");
-  }
-
-  function extFor(type) {
-    return type === "video" ? "mp4" : type === "audio" ? "m4a" : "jpg";
-  }
-
-  const YTDLP_SOURCES = ["youtube", "tiktok", "reddit", "x", "streamable", "soundcloud"];
-
-  function resolveServerType(f) {
-    return state.settings.quality === "audio" && ["youtube", "tiktok"].includes(f.source)
-      ? "audio"
-      : f.type;
-  }
-
-  function buildDownloadName(item, f) {
-    return `${(item.result.title || "download").slice(0, 60)} - ${f.label}.${extFor(resolveServerType(f))}`;
-  }
-
-  function downloadHref(item, f) {
-    const serverType = resolveServerType(f);
-    const name = buildDownloadName(item, f);
-    if (state.settings.localProcessing && f.url && /^https?:\/\//i.test(f.url)) {
-      return f.url;
-    }
-    const params = new URLSearchParams({
-      filename: name,
-      quality: state.settings.quality,
-      metadata: String(state.settings.metadata),
-      ...(YTDLP_SOURCES.includes(f.source)
-        ? { source: f.source, sourceUrl: f.sourceUrl, formatId: f.formatId, mediaType: serverType }
-        : { url: f.url }),
-    });
-    return `/api/download?${params}`;
-  }
-
-  const supportsFileSystemAccess = typeof window.showSaveFilePicker === "function";
-
-  // cross-origin direct media urls (local processing) can't be fetch()'d due
-  // to CORS, so those still go through the browser's native download.
-  function downloadViaIframe(link) {
-    link.dataset.busy = "1";
-    const originalHtml = link.innerHTML;
-    link.textContent = "downloading...";
-
-    const frame = document.createElement("iframe");
-    frame.hidden = true;
-    frame.src = link.href;
-    document.body.appendChild(frame);
-
-    // keep the hidden frame alive for slow downloads.
-    setTimeout(() => frame.remove(), 60 * 60 * 1000);
-    setTimeout(() => {
-      link.innerHTML = originalHtml;
-      link.dataset.busy = "";
-    }, 1500);
-  }
-
-  // same-origin (proxied) downloads: stream the response ourselves so we can
-  // show live bytes/speed/eta while it comes in.
-  async function downloadWithProgress(link) {
-    link.dataset.busy = "1";
-    const originalHtml = link.innerHTML;
-    const filename = link.dataset.filename || "download";
-    const knownSize = Number(link.dataset.filesize) || 0;
-    const start = performance.now();
-    let received = 0;
-
-    const updateProgress = (total) => {
-      const elapsed = (performance.now() - start) / 1000;
-      const speed = elapsed > 0.2 ? received / elapsed : 0;
-      if (total && speed > 0) {
-        const eta = (total - received) / speed;
-        link.textContent = `${formatBytes(received)}/${formatBytes(total)} · ${formatEta(eta)} left`;
-      } else if (speed > 0) {
-        link.textContent = `${formatBytes(received)} · ${formatBytes(speed)}/s`;
-      } else {
-        link.textContent = "downloading...";
-      }
-    };
-
-    try {
-      const res = await fetch(link.href);
-      if (!res.ok || !res.body) throw new Error(`server responded ${res.status}`);
-      const total = Number(res.headers.get("content-length")) || knownSize;
-      const reader = res.body.getReader();
-
-      if (supportsFileSystemAccess) {
-        // stream straight to disk, avoids buffering large files in memory.
-        const handle = await window.showSaveFilePicker({ suggestedName: filename });
-        const writable = await handle.createWritable();
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          received += value.length;
-          updateProgress(total);
-          await writable.write(value);
-        }
-        await writable.close();
-      } else {
-        const chunks = [];
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-          received += value.length;
-          updateProgress(total);
-        }
-        const blob = new Blob(chunks);
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-      }
-
-      link.textContent = "done";
-    } catch (err) {
-      if (err?.name === "AbortError") {
-        // user cancelled the save picker, not a real failure.
-        link.innerHTML = originalHtml;
-      } else {
-        link.textContent = "failed";
-        if (state.settings.debug) console.error("[toko] download failed", err);
-      }
-    } finally {
-      setTimeout(() => {
-        link.innerHTML = originalHtml;
-        link.dataset.busy = "";
-      }, 1500);
-    }
-  }
-
-  document.getElementById("results").addEventListener("click", (event) => {
-    const link = event.target.closest("a[data-download]");
-    if (!link) return;
-    event.preventDefault();
-    if (link.dataset.busy) return;
-    if (link.dataset.direct) {
-      downloadViaIframe(link);
-    } else {
-      downloadWithProgress(link);
-    }
-  });
-
-  function renderResults() {
-    const results = document.getElementById("results");
-    results.innerHTML = state.queueItems.slice().reverse().map(item => `
-      <div class="item">
-        <div class="item-top">
-          <div class="item-url">${escapeHtml(item.url)}</div>
-          <div class="status-tag ${item.status}">${item.status}</div>
-        </div>
-        ${item.result ? `
-          <div class="item-title">${escapeHtml(item.result.title || "")}</div>
-          <div class="formats">
-            ${(item.result.formats || []).filter(f => f.type === "video" || f.type === "audio").slice(0, 6).map(f => {
-              const isDirect = state.settings.localProcessing && f.url && /^https?:\/\//i.test(f.url);
-              const filename = buildDownloadName(item, f);
-              const sizeLabel = f.filesize ? `<span class="fmt-size">${f.filesizeApprox ? "~" : ""}${formatBytes(f.filesize)}</span>` : "";
-              return `<a class="fmt" data-download ${isDirect ? 'data-direct="1"' : ""} data-filename="${escapeHtml(filename)}" data-filesize="${f.filesize || ""}" href="${escapeHtml(downloadHref(item, f))}" download>${escapeHtml(f.label)}${sizeLabel}</a>`;
-            }).join("")}
-          </div>
-        ` : ""}
-        ${item.error ? `<div class="item-error">${escapeHtml(item.error)}</div>` : ""}
-        ${state.settings.debug ? `<pre class="debug-pre">${escapeHtml(JSON.stringify(item, null, 2))}</pre>` : ""}
-      </div>
-    `).join("");
-  }
-
-  function renderAll() {
-    renderQueueWidget();
-    renderResults();
-  }
-
-  function normalizeInstance(value) {
-    try {
-      const parsed = new URL(value);
-      if (!["http:", "https:"].includes(parsed.protocol)) return null;
-      return parsed.toString().replace(/\/+$/, "");
-    } catch {
-      return null;
-    }
-  }
-
-  async function requestBatch(endpoint, body) {
-    const res = await fetch(`${endpoint}/api/batch`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json();
-    return res.ok && Array.isArray(data.items) ? data : null;
-  }
-
-  function batchErrorCount(data) {
-    return data.items.filter(item => item.status === "error").length;
-  }
-
-  async function submitBatch() {
-    const raw = document.getElementById("urls").value;
-    const urls = raw.split("\n").map(s => s.trim()).filter(Boolean);
-    if (!urls.length) return;
-
-    const goBtn = document.getElementById("go");
-    goBtn.disabled = true;
-
-    const body = { urls, quality: state.settings.quality, metadata: state.settings.metadata };
-    if (state.settings.debug) console.log("[toko] submitting batch", body);
-
-    try {
-      const endpoints = ["", ...state.settings.instances.map(normalizeInstance).filter(Boolean)];
-      let selected = null;
-      for (const endpoint of endpoints) {
-        try {
-          const data = await requestBatch(endpoint, body);
-          if (!data) continue;
-          if (!selected || batchErrorCount(data) < batchErrorCount(selected.data)) {
-            selected = { data, endpoint };
-          }
-          if (batchErrorCount(data) === 0) break;
-        } catch (err) {
-          if (state.settings.debug) console.error(`[toko] instance failed: ${endpoint || "local"}`, err);
-        }
-      }
-
-      if (!selected) return;
-      const { data, endpoint } = selected;
-      const batchId = data.id || data.batchId;
-
-      // use the finished batch when the api returns it.
-      if (Array.isArray(data.items)) {
-        data.items.forEach(fresh => {
-          if (batchId) fresh._batchId = batchId;
-          const idx = state.queueItems.findIndex(i => i.id === fresh.id);
-          if (idx === -1) state.queueItems.push(fresh);
-          else state.queueItems[idx] = fresh;
-        });
-        renderAll();
-        if (data.items.every(i => i.status === "done" || i.status === "error")) return;
-      }
-
-      if (batchId) pollBatch(batchId, endpoint);
-    } catch (err) {
-      if (state.settings.debug) console.error("[toko] submit failed", err);
-    } finally {
-      goBtn.disabled = false;
-    }
-  }
-
-  function pollBatch(batchId, endpoint = "") {
-    state.activeBatches.add(batchId);
-    const interval = setInterval(async () => {
-      try {
-        const res = await fetch(`${endpoint}/api/batch/${batchId}`);
-        const batch = await res.json();
-        if (batch.error) { clearInterval(interval); state.activeBatches.delete(batchId); return; }
-
-        batch.items.forEach(fresh => {
-          fresh._batchId = batchId;
-          const idx = state.queueItems.findIndex(i => i.id === fresh.id);
-
-          if (idx === -1) {
-            state.queueItems.push(fresh);
-          } else {
-            state.queueItems[idx] = fresh;
-          }
-        });
-
-        // only drop this batch's own stale items (e.g. a playlist entry
-        // that got expanded into child items server-side). leave items
-        // belonging to other in-flight batches alone.
-        state.queueItems = state.queueItems.filter(item =>
-          item._batchId !== batchId || batch.items.some(batchItem => batchItem.id === item.id)
-        );
-        renderAll();
-
-        if (batch.items.every(i => i.status === "done" || i.status === "error")) {
-          clearInterval(interval);
-          state.activeBatches.delete(batchId);
-          if (state.settings.debug) console.log("[toko] batch finished", batchId);
-        }
-      } catch (err) {
-        if (state.settings.debug) console.error("[toko] poll failed", err);
-      }
-    }, 250);
-  }
-
-  async function checkClipboardForUrl() {
-    if (!navigator.clipboard || !navigator.clipboard.readText) return;
-    let text;
-    try {
-      text = await navigator.clipboard.readText();
-    } catch {
-      return; // permission denied or blocked, fail silent
-    }
-    if (!text || !/^https?:\/\//i.test(text.trim())) return;
-
-    const urls = document.getElementById("urls");
-    if (urls.value.includes(text.trim())) return; // already in there
-
-    showPasteToast(text.trim());
-  }
-
-  function showPasteToast(url) {
-    let toast = document.getElementById("pasteToast");
-    if (!toast) {
-      toast = document.createElement("div");
-      toast.className = "paste-toast";
-      toast.id = "pasteToast";
-      toast.innerHTML = `
-        <span class="paste-toast-text"></span>
-        <button class="paste-toast-btn" id="pasteToastYes">paste</button>
-      `;
-      document.body.appendChild(toast);
-    }
-    toast.querySelector(".paste-toast-text").textContent = `paste "${url.length > 40 ? url.slice(0, 40) + "…" : url}"?`;
-    toast.classList.add("show");
-
-    const yesBtn = document.getElementById("pasteToastYes");
-    yesBtn.onclick = () => {
-      const urls = document.getElementById("urls");
-      urls.value = urls.value ? urls.value + "\n" + url : url;
-      toast.classList.remove("show");
-    };
-
-    clearTimeout(showPasteToast._t);
-    showPasteToast._t = setTimeout(() => toast.classList.remove("show"), 6000);
-  }
-
-  document.getElementById("urls").addEventListener("focus", checkClipboardForUrl);
-  window.addEventListener("focus", checkClipboardForUrl);
-
-  const remuxDrop = document.getElementById("remuxDrop");
-  const remuxFileInput = document.getElementById("remuxFile");
-  const remuxDropText = document.getElementById("remuxDropText");
-  const remuxGo = document.getElementById("remuxGo");
-  const remuxHint = document.getElementById("remuxHint");
-  let remuxSelected = null;
-
-  // rough eta heuristic for a stream-copy remux: file size is the main
-  // driver, faststart containers need an extra moov rewrite pass, and more
-  // cores generally means the wasm build keeps up better.
-  function estimateRemuxEta(file) {
-    const ext = (file.name.split(".").pop() || "").toLowerCase();
-    const needsFaststart = FASTSTART_EXTS.has(ext);
-    // pure guess but its fine
-    const baseMBps = 90;
-    const concurrency = Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2));
-    const concurrencyFactor = 0.6 + (concurrency / 4) * 0.4;
-    const faststartFactor = needsFaststart ? 0.75 : 1;
-    const effectiveMBps = baseMBps * concurrencyFactor * faststartFactor;
-    const sizeMB = file.size / (1024 * 1024);
-    return sizeMB / effectiveMBps + 2;
-  }
-
-  function setRemuxFile(file) {
-    remuxSelected = file || null;
-    remuxDrop.classList.toggle("has-file", !!remuxSelected);
-    remuxDropText.textContent = remuxSelected ? remuxSelected.name : "drop a file here or click to browse";
-    remuxGo.disabled = !remuxSelected;
-    remuxHint.textContent = "";
-    state.remuxCropRect = null;
-    document.getElementById("remuxCropHint").textContent = "no crop";
-  }
-
-  const cropModal = document.getElementById("cropModal");
-  const cropStage = document.getElementById("cropStage");
-  const cropImg = document.getElementById("cropImg");
-  const cropVideo = document.getElementById("cropVideo");
-  const cropBox = document.getElementById("cropBox");
-  const remuxCropBtn = document.getElementById("remuxCropBtn");
-  const remuxCropHint = document.getElementById("remuxCropHint");
-
-  let cropMediaEl = null;
-  let cropNatural = { w: 0, h: 0 };
-  let cropObjectUrl = null;
-
-  function openCropModal(file) {
-    const isVideo = file.type.startsWith("video/");
-    cropImg.style.display = isVideo ? "none" : "block";
-    cropVideo.style.display = isVideo ? "block" : "none";
-    cropMediaEl = isVideo ? cropVideo : cropImg;
-
-    if (cropObjectUrl) URL.revokeObjectURL(cropObjectUrl);
-    cropObjectUrl = URL.createObjectURL(file);
-
-    const ready = () => {
-      cropNatural = isVideo
-        ? { w: cropVideo.videoWidth, h: cropVideo.videoHeight }
-        : { w: cropImg.naturalWidth, h: cropImg.naturalHeight };
-      requestAnimationFrame(resetCropBox);
-    };
-
-    if (isVideo) {
-      cropVideo.pause();
-      cropVideo.onloadedmetadata = ready;
-      cropVideo.src = cropObjectUrl;
-    } else {
-      cropImg.onload = ready;
-      cropImg.src = cropObjectUrl;
-    }
-
-    cropModal.classList.add("show");
-  }
-
-  function resetCropBox() {
-    const rect = cropMediaEl.getBoundingClientRect();
-    const w = rect.width * 0.8;
-    const h = rect.height * 0.8;
-    setCropBoxScreen((rect.width - w) / 2, (rect.height - h) / 2, w, h);
-  }
-
-  function setCropBoxScreen(x, y, w, h) {
-    cropBox.style.left = `${x}px`;
-    cropBox.style.top = `${y}px`;
-    cropBox.style.width = `${w}px`;
-    cropBox.style.height = `${h}px`;
-  }
-
-  function boxScreenRect() {
-    return {
-      x: parseFloat(cropBox.style.left) || 0,
-      y: parseFloat(cropBox.style.top) || 0,
-      w: parseFloat(cropBox.style.width) || 0,
-      h: parseFloat(cropBox.style.height) || 0,
-    };
-  }
-
-  let dragMode = null;
-  let dragStart = null;
-
-  function startDrag(mode) {
-    return (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      dragMode = mode;
-      dragStart = { pointerX: e.clientX, pointerY: e.clientY, box: boxScreenRect() };
-      document.addEventListener("pointermove", onDrag);
-      document.addEventListener("pointerup", stopDrag);
-    };
-  }
-
-  function onDrag(e) {
-    if (!dragMode) return;
-    const bounds = cropMediaEl.getBoundingClientRect();
-    const dx = e.clientX - dragStart.pointerX;
-    const dy = e.clientY - dragStart.pointerY;
-    let { x, y, w, h } = dragStart.box;
-
-    if (dragMode === "move") {
-      x = dragStart.box.x + dx;
-      y = dragStart.box.y + dy;
-    } else {
-      if (dragMode.includes("e")) w = dragStart.box.w + dx;
-      if (dragMode.includes("s")) h = dragStart.box.h + dy;
-      if (dragMode.includes("w")) { x = dragStart.box.x + dx; w = dragStart.box.w - dx; }
-      if (dragMode.includes("n")) { y = dragStart.box.y + dy; h = dragStart.box.h - dy; }
-    }
-
-    w = Math.max(20, w);
-    h = Math.max(20, h);
-    x = Math.min(Math.max(0, x), bounds.width - w);
-    y = Math.min(Math.max(0, y), bounds.height - h);
-    w = Math.min(w, bounds.width - x);
-    h = Math.min(h, bounds.height - y);
-
-    setCropBoxScreen(x, y, w, h);
-  }
-
-  function stopDrag() {
-    dragMode = null;
-    document.removeEventListener("pointermove", onDrag);
-    document.removeEventListener("pointerup", stopDrag);
-  }
-
-  cropBox.addEventListener("pointerdown", (e) => {
-    if (e.target.classList.contains("crop-handle")) return;
-    startDrag("move")(e);
-  });
-  cropBox.querySelector(".nw").addEventListener("pointerdown", startDrag("nw"));
-  cropBox.querySelector(".ne").addEventListener("pointerdown", startDrag("ne"));
-  cropBox.querySelector(".sw").addEventListener("pointerdown", startDrag("sw"));
-  cropBox.querySelector(".se").addEventListener("pointerdown", startDrag("se"));
-
-  remuxCropBtn.addEventListener("click", () => {
-    if (!remuxSelected) return;
-    openCropModal(remuxSelected);
-  });
-
-  document.getElementById("cropCancel").addEventListener("click", () => {
-    cropModal.classList.remove("show");
-    cropVideo.pause();
-  });
-
-  document.getElementById("cropConfirm").addEventListener("click", () => {
-    const rect = boxScreenRect();
-    const mediaRect = cropMediaEl.getBoundingClientRect();
-    const scaleX = cropNatural.w / mediaRect.width;
-    const scaleY = cropNatural.h / mediaRect.height;
-
-    let x = Math.round(rect.x * scaleX);
-    let y = Math.round(rect.y * scaleY);
-    let w = Math.round(rect.w * scaleX);
-    let h = Math.round(rect.h * scaleY);
-
-    w -= w % 2;
-    h -= h % 2;
-    x -= x % 2;
-    y -= y % 2;
-
-    state.remuxCropRect = { x, y, w, h };
-    remuxCropHint.textContent = `crop: ${w}x${h}`;
-
-    cropModal.classList.remove("show");
-    cropVideo.pause();
-  });
-
-  const remuxCompressToggle = document.getElementById("remuxCompressToggle");
-  const remuxCompressSize = document.getElementById("remuxCompressSize");
-  remuxCompressToggle.addEventListener("change", () => {
-    remuxCompressSize.disabled = !remuxCompressToggle.checked;
-  });
-
-  remuxDrop.addEventListener("click", () => remuxFileInput.click());
-  remuxFileInput.addEventListener("change", () => setRemuxFile(remuxFileInput.files[0]));
-
-  ["dragover", "dragenter"].forEach(evt => remuxDrop.addEventListener(evt, (e) => {
-    e.preventDefault();
-    remuxDrop.classList.add("drag");
-  }));
-  ["dragleave", "drop"].forEach(evt => remuxDrop.addEventListener(evt, (e) => {
-    e.preventDefault();
-    remuxDrop.classList.remove("drag");
-  }));
-  remuxDrop.addEventListener("drop", (e) => {
-    const file = e.dataTransfer.files?.[0];
-    if (file) setRemuxFile(file);
-  });
-
-  let ffmpegInstance = null;
-  let ffmpegLoading = null;
-
-  function loadScript(src) {
-    return new Promise((resolve, reject) => {
-      if (document.querySelector(`script[src="${src}"]`)) return resolve();
-      const script = document.createElement("script");
-      script.src = src;
-      script.onload = resolve;
-      script.onerror = () => reject(new Error(`Failed to load script: ${src}`));
-      document.head.appendChild(script);
-    });
-  }
-
-  async function getFfmpeg() {
-      if (ffmpegInstance) return ffmpegInstance;
-      if (ffmpegLoading) return ffmpegLoading;
-
-      ffmpegLoading = (async () => {
-        try {
-          const { FFmpeg } = await import("https://esm.sh/@ffmpeg/ffmpeg@0.12.10");
-          const { toBlobURL } = await import("https://esm.sh/@ffmpeg/util@0.12.1");
-
-          const ffmpeg = new FFmpeg();
-
-          ffmpeg.on("log", ({ message }) => console.log("[ffmpeg worker]:", message));
-
-          const baseURL = "https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm";
-
-          const workerBlob = new Blob(
-            [`import "https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/esm/worker.js";`],
-            { type: "text/javascript" }
-          );
-
-          await ffmpeg.load({
-            coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, "text/javascript"),
-            wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, "application/wasm"),
-            classWorkerURL: URL.createObjectURL(workerBlob),
-          });
-
-          ffmpegInstance = ffmpeg;
-          return ffmpeg;
-        } catch (err) {
-          ffmpegLoading = null;
-          throw err;
-        }
-      })();
-
-      return ffmpegLoading;
-    }
-
-  const FASTSTART_EXTS = new Set(["mp4", "mov", "m4a", "m4v"]);
-
-  async function probeDuration(ffmpeg, inputName) {
-    let log = "";
-    const handler = ({ message }) => { log += message + "\n"; };
-    ffmpeg.on("log", handler);
-    try {
-      await ffmpeg.exec(["-i", inputName]);
-    } catch {
-
-    }
-    ffmpeg.off("log", handler);
-    const match = log.match(/Duration:\s*(\d+):(\d+):(\d+\.\d+)/);
-    return match ? (+match[1]) * 3600 + (+match[2]) * 60 + parseFloat(match[3]) : null;
-  }
-
-  function cropFilter(rect) {
-    if (!rect) return null;
-    return `crop=${rect.w}:${rect.h}:${rect.x}:${rect.y}`;
-  }
-
-  async function processLocally(file, options, onProgress) {
-    const ffmpeg = await getFfmpeg();
-    const dot = file.name.lastIndexOf(".");
-    const originalExt = (dot > -1 ? file.name.slice(dot + 1) : "mp4").toLowerCase();
-    const base = dot > -1 ? file.name.slice(0, dot) : file.name;
-    const ext = options.format && options.format !== "keep" ? options.format : originalExt;
-    const inputName = `input.${originalExt}`;
-    const outputName = `output.${ext}`;
-    const advanced = (options.format && options.format !== "keep") || !!options.cropRect || !!options.compressTargetMB;
-
-    const onProgressEvent = ({ progress }) => onProgress?.(Math.min(100, Math.round(progress * 100)));
-    ffmpeg.on("progress", onProgressEvent);
-
-    try {
-      await ffmpeg.writeFile(inputName, new Uint8Array(await file.arrayBuffer()));
-
-      let args;
-      if (!advanced) {
-        args = ["-fflags", "+genpts+igndts", "-err_detect", "ignore_err", "-i", inputName, "-map", "0", "-c", "copy"];
-        if (FASTSTART_EXTS.has(ext)) args.push("-movflags", "+faststart");
-        args.push(outputName);
-      } else {
-        const isWebm = ext === "webm";
-        args = ["-i", inputName];
-
-        const filter = cropFilter(options.cropRect);
-        if (filter) args.push("-vf", filter);
-
-        args.push("-c:v", isWebm ? "libvpx-vp9" : "libx264");
-        if (!isWebm) args.push("-pix_fmt", "yuv420p");
-        args.push("-c:a", isWebm ? "libopus" : "aac");
-
-        if (options.compressTargetMB) {
-          const duration = await probeDuration(ffmpeg, inputName);
-          if (!duration) throw new Error("could not read duration to hit a target size");
-          const audioBitrate = 128000;
-          const targetBits = options.compressTargetMB * 1024 * 1024 * 8;
-          const videoBitrate = Math.max(100000, Math.floor(targetBits / duration - audioBitrate));
-          args.push("-b:v", `${videoBitrate}`, "-maxrate", `${videoBitrate}`, "-bufsize", `${videoBitrate * 2}`, "-b:a", "128k");
-        } else {
-          args.push("-crf", isWebm ? "32" : "23", "-b:a", "192k");
-          if (isWebm) args.push("-b:v", "0");
-          if (!isWebm) args.push("-preset", "veryfast");
-        }
-
-        if (FASTSTART_EXTS.has(ext)) args.push("-movflags", "+faststart");
-        args.push(outputName);
-      }
-
-      await ffmpeg.exec(args);
-
-      const data = await ffmpeg.readFile(outputName);
-      const suffix = advanced ? "toko-edit" : "toko-remux";
-      return { blob: new Blob([data.buffer], { type: "application/octet-stream" }), name: `${base}_${suffix}.${ext}` };
-    } finally {
-      ffmpeg.off("progress", onProgressEvent);
-      ffmpeg.deleteFile(inputName).catch(() => {});
-      ffmpeg.deleteFile(outputName).catch(() => {});
-    }
-  }
-
-  if (!remuxGo.dataset.bound) {
-    remuxGo.dataset.bound = "1";
-    remuxGo.addEventListener("click", async () => {
-      if (!remuxSelected) return;
-      remuxGo.disabled = true;
-      remuxHint.textContent = "loading ffmpeg... may take a while";
-
-      const options = {
-        format: document.getElementById("remuxFormat").value,
-        cropRect: state.remuxCropRect,
-        compressTargetMB: remuxCompressToggle.checked ? Number(remuxCompressSize.value) || null : null,
-      };
-
-      const etaGuess = estimateRemuxEta(remuxSelected);
-      let start = null;
-
-      try {
-        const { blob, name } = await processLocally(remuxSelected, options, (pct) => {
-          if (start === null) start = performance.now();
-          if (pct <= 0) {
-            remuxHint.textContent = `processing... 0% · ~${formatEta(etaGuess)} left`;
-            return;
-          }
-          const elapsed = (performance.now() - start) / 1000;
-          const correctedEta = (elapsed / pct) * (100 - pct);
-          remuxHint.textContent = `processing... ${pct}% · ~${formatEta(correctedEta)} left`;
-        });
-
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        remuxHint.textContent = "done";
-      } catch (err) {
-        remuxHint.textContent = err.message;
-        if (state.settings.debug) console.error("[toko] remux failed", err);
-      } finally {
-        remuxGo.disabled = !remuxSelected;
-      }
-    });
-  }
-
-  document.getElementById("go").addEventListener("click", submitBatch);
-
-  applyTheme(state.settings.theme);
-  renderInstances();
-  renderSettingsHint();
-  renderChangelog();
-  pickSplash();
-  renderAll();
-
-})();
-</script>
+  <div class="dialog-foot">
+    <span class="hint" id="cropSize"></span>
+    <button class="button" type="button" data-close>cancel</button>
+    <button class="button primary" type="button" id="cropApply">use crop</button>
+  </div>
+</dialog>
+
+<dialog id="imageDialog" class="image-dialog" aria-label="image">
+  <div class="dialog-head">
+    <span></span>
+    <button class="icon-button" type="button" data-close aria-label="close"><svg class="icon sm" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dialog-body"><img id="imageDialogImg" alt=""></div>
+</dialog>
+
+<noscript><p style="padding:24px;text-align:center">toko needs javascript.</p></noscript>
 </body>
 </html>

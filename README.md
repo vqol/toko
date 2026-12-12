@@ -6,7 +6,15 @@ no ads. no tracking. just toko.
 
 ### supported platforms
 
-youtube, tiktok, instagram, reddit, x, streamable and soundcloud.
+youtube, tiktok, instagram, x, reddit, soundcloud, streamable, vimeo, twitch clips,
+bluesky, dailymotion, facebook, tumblr, pinterest and loom. public posts only.
+
+### what it does
+
+- paste one link or a whole list, get every file. playlists too.
+- pick a max quality, or grab just the audio.
+- remux, convert, crop or shrink files right in your browser. nothing gets uploaded.
+- fallback instances: if a link fails, toko retries it on another instance you trust.
 
 ### discord
 
@@ -21,7 +29,9 @@ npm install
 npm start
 ```
 
-open <http://localhost:3000>.
+open <http://localhost:3000>. needs node 20 or newer.
+
+`npm run dev` restarts on changes, `npm test` runs the tests.
 
 ## vercel deployment
 

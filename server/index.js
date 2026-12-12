@@ -1,556 +1,267 @@
 const express = require("express");
-const dns = require("dns").promises;
-const net = require("net");
 const path = require("path");
-const { Readable } = require("stream");
-const { createBatch, processBatch, getBatch } = require("./queue");
-const youtube = require("./extractors/youtube");
-const tiktok = require("./extractors/tiktok");
-const reddit = require("./extractors/reddit")
-const x = require("./extractors/x")
-const streamable = require("./extractors/streamable")
-const soundcloud = require("./extractors/soundcloud")
+const { Readable, pipeline } = require("stream");
+const config = require("./config");
+const { createBatch, processBatch, getBatch, serializeBatch } = require("./queue");
+const { services, getService } = require("./extractors");
+const { mediaHosts, thumbnailHosts, safeFetch } = require("./lib/net");
+const { rateLimit } = require("./lib/ratelimit");
+const { contentDisposition, contentTypeFor, sanitizeFilename } = require("./lib/filename");
+const { friendlyError } = require("./lib/errors");
+const { validQuality } = require("./extractors/ytdlp");
 
 const app = express();
-const maxBatchItems = process.env.VERCEL ? 4 : 25;
-app.use(express.json({ limit: "32kb" }));
+app.disable("x-powered-by");
+if (config.trustProxy) app.set("trust proxy", true);
+
+const BROWSER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
+
+// keep in sync with the headers block in vercel.json.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval' https://unpkg.com blob:",
+  // ffmpeg.wasm's module worker imports its code from unpkg, and module
+  // worker imports are checked against worker-src, not script-src.
+  "worker-src 'self' blob: https://unpkg.com",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self' blob: https: http://localhost:* http://127.0.0.1:*",
+  "font-src 'self'",
+  "frame-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 app.use((req, res, next) => {
-  if (!req.path.startsWith("/api/")) return next();
-  const origin = req.get("Origin");
-  if (origin) {
-    res.setHeader("Access-Control-Allow-Origin", origin);
-    res.setHeader("Vary", "Origin");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()");
+  if (!req.path.startsWith("/api/")) {
+    res.setHeader("Content-Security-Policy", CSP);
+    res.setHeader("X-Frame-Options", "DENY");
   }
+  next();
+});
+
+// the api is public so other toko frontends can use this instance.
+app.use("/api", (req, res, next) => {
+  res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, Content-Length, X-Toko-Estimated-Length, RateLimit-Remaining, Retry-After");
+  res.setHeader("Cache-Control", "no-store");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
-app.use(express.static(path.join(__dirname, "..", "public")));
 
-const mediaHostPatterns = [
-  /(^|\.)cdninstagram\.com$/i,
-  /(^|\.)fbcdn\.net$/i,
-  /(^|\.)tiktokcdn(?:-[a-z0-9-]+)?\.com$/i,
-  /(^|\.)tiktok\.com$/i,
-  /(^|\.)tiktok(?:v|cdn|video|music)\.com$/i,
-  /(^|\.)ibytedtos\.com$/i,
-  /(^|\.)byteoversea\.com$/i,
-  /(^|\.)googlevideo\.com$/i,
-  /(^|\.)redd\.it$/i,
-  /(^|\.)redditmedia\.com$/i,
-  /(^|\.)twimg\.com$/i,
-  /(^|\.)streamable\.com$/i,
-];
+app.use(
+  express.static(path.join(__dirname, "..", "public"), {
+    extensions: ["html"],
+    setHeaders(res, filePath) {
+      if (/\.(png|jpe?g|gif|svg|webp|ico)$/i.test(filePath)) {
+        res.setHeader("Cache-Control", "public, max-age=604800");
+      } else {
+        res.setHeader("Cache-Control", "no-cache");
+      }
+    },
+  })
+);
 
-function isPrivateAddress(address) {
-  if (net.isIPv4(address)) {
-    const octets = address.split(".").map(Number);
-    const [a, b] = octets;
-    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
+const batchLimiter = rateLimit({ limit: config.batchRateLimit, name: "batch" });
+const downloadLimiter = rateLimit({ limit: config.downloadRateLimit, name: "download" });
+const thumbLimiter = rateLimit({ limit: 300, name: "thumbnail" });
 
-  if (net.isIPv6(address)) {
-    const normalized = address.toLowerCase();
-    return normalized === "::1" || normalized.startsWith("fc") ||
-      normalized.startsWith("fd") || normalized.startsWith("fe8") ||
-      normalized.startsWith("fe9") || normalized.startsWith("fea") ||
-      normalized.startsWith("feb") || normalized.startsWith("::ffff:10.") ||
-      normalized.startsWith("::ffff:127.") || normalized.startsWith("::ffff:192.168.");
-  }
-
-  return true;
-}
-
-function isAllowedMediaHost(hostname) {
-  return mediaHostPatterns.some((pattern) => pattern.test(hostname));
-}
-
-async function assertSafeMediaUrl(value) {
-  const target = value instanceof URL ? value : new URL(value);
-  if (target.protocol !== "http:" && target.protocol !== "https:") {
-    throw new Error("unsupported media URL protocol");
-  }
-  if (!isAllowedMediaHost(target.hostname)) {
-    throw new Error("media host is not allowed");
-  }
-
-  const addresses = await dns.lookup(target.hostname, { all: true, verbatim: true });
-  if (!addresses.length || addresses.some(({ address }) => isPrivateAddress(address))) {
-    throw new Error("media host resolves to a private address");
-  }
-  return target;
-}
-
-async function fetchAllowedMedia(value, options = {}) {
-  let target = await assertSafeMediaUrl(value);
-  for (let redirect = 0; redirect <= 3; redirect += 1) {
-    const response = await fetch(target, { ...options, redirect: "manual" });
-    if (![301, 302, 303, 307, 308].includes(response.status)) {
-      return { response, target };
-    }
-
-    const location = response.headers.get("location");
-    if (!location) return { response, target };
-    target = await assertSafeMediaUrl(new URL(location, target));
-  }
-  throw new Error("too many media redirects");
-}
-
-function validQuality(value) {
-  return ["auto", "audio", "2160", "1080", "720", "480"].includes(value) ? value : "auto";
-}
-
-app.post("/api/batch", async (req, res) => {
-  const { urls, quality, metadata } = req.body || {};
-  if (!Array.isArray(urls) || urls.length === 0 || urls.length > maxBatchItems) {
-    return res.status(400).json({ error: `urls must contain between 1 and ${maxBatchItems} items` });
-  }
-  if (urls.some((url) => typeof url !== "string" || url.trim().length === 0 || url.length > 2048)) {
-    return res.status(400).json({ error: "each URL must be a non-empty string no longer than 2048 characters" });
-  }
-
-  const batchId = createBatch(urls, {
-    quality: validQuality(quality),
-    metadata: metadata === true,
+app.get("/api/info", (req, res) => {
+  res.json({
+    name: "toko",
+    version: config.version,
+    services: services.map(({ id, name, media }) => ({ id, name, media })),
+    limits: {
+      maxBatchItems: config.maxBatchItems,
+      maxPlaylistItems: config.maxPlaylistItems,
+    },
+    serverless: config.serverless,
   });
-  const batch = getBatch(batchId);
+});
 
-  if (process.env.VERCEL) {
-    try {
-      await processBatch(batchId);
-    } catch (err) {
-      return res.status(500).json({ error: `batch processing failed: ${err.message}` });
-    }
-    return res.json(getBatch(batchId) || batch);
+app.post("/api/batch", batchLimiter, express.json({ limit: "64kb" }), async (req, res) => {
+  const { urls, quality, metadata } = req.body || {};
+  if (!Array.isArray(urls) || urls.length === 0) {
+    return res.status(400).json({ error: "send at least one link.", code: "invalid_body" });
+  }
+  if (urls.length > config.maxBatchItems) {
+    return res.status(400).json({
+      error: `this instance accepts up to ${config.maxBatchItems} links at once.`,
+      code: "too_many_links",
+    });
+  }
+  if (urls.some((url) => typeof url !== "string" || !url.trim() || url.length > 2048)) {
+    return res.status(400).json({ error: "each link must be text, up to 2048 characters.", code: "invalid_body" });
   }
 
-  res.json(batch);
-  processBatch(batchId).catch(() => {});
+  const batch = createBatch(urls, { quality: validQuality(quality), metadata: metadata === true });
+
+  // serverless functions stop when the response is sent, so finish first.
+  if (config.serverless) {
+    try {
+      await processBatch(batch.id);
+    } catch (error) {
+      return res.status(500).json({ error: "processing failed.", detail: error.message });
+    }
+    return res.json(serializeBatch(batch));
+  }
+
+  res.json(serializeBatch(batch));
+  processBatch(batch.id).catch(() => {});
 });
 
 app.get("/api/batch/:id", (req, res) => {
-  const batch = getBatch(req.params.id);
-
-  if (!batch) {
-    return res.status(404).json({ error: "batch not found" });
-  }
-
-  res.json(batch);
+  const batch = getBatch(String(req.params.id));
+  if (!batch) return res.status(404).json({ error: "this batch expired or never existed.", code: "not_found" });
+  res.json(serializeBatch(batch));
 });
 
-// proxy the media so the browser can download it from this site.
-app.get("/api/download", async (req, res) => {
-  const { url, filename, source, sourceUrl, videoId, itag, formatId, mediaType } = req.query;
+let activeDownloads = 0;
 
-  if (source === "youtube") {
-    if (!sourceUrl && !videoId) {
-      return res.status(400).json({ error: "YouTube source URL is required" });
-    }
-    if (sourceUrl && !youtube.match(sourceUrl)) {
-      return res.status(400).json({ error: "YouTube source URL is invalid" });
-    }
-    try {
-      const stream = await youtube.download(
-        sourceUrl,
-        formatId || itag,
-        mediaType,
-        videoId,
-        { quality: validQuality(req.query.quality), metadata: req.query.metadata === "true" }
-      );
-      const safeName = String(filename || "download.mp4").replace(/[^a-zA-Z0-9._-]/g, "_");
-      const ext = safeName.split(".").pop().toLowerCase();
-      const contentType = ext === "m4a" ? "audio/mp4" : ext === "webm" ? "video/webm" : "video/mp4";
-      res.setHeader("Content-Type", contentType);
-      res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
-      const nodeStream = stream instanceof Readable ? stream : Readable.fromWeb(stream);
-      res.once("close", () => nodeStream.destroy());
-      nodeStream.on("error", (streamError) => {
-        // handle errors that happen after the stream starts.
-        if (!res.headersSent) {
-          res.status(502).json({ error: `YouTube download failed: ${streamError.message}` });
-        } else {
-          res.destroy(streamError);
-        }
-      });
-      nodeStream.pipe(res);
-    } catch (err) {
-      res.status(502).json({ error: `YouTube download failed: ${err.message}` });
-    }
-    return;
-  }
+function sendError(res, status, message, detail) {
+  if (res.headersSent) return res.destroy();
+  res.status(status).json({ error: message, ...(detail ? { detail } : {}) });
+}
 
-  if (source === "tiktok") {
-    if (!sourceUrl) {
-      return res.status(400).json({ error: "TikTok source URL is required" });
-    }
-    try {
-      const stream = await tiktok.download(
-        sourceUrl,
-        formatId,
-        mediaType,
-        { quality: validQuality(req.query.quality), metadata: req.query.metadata === "true" }
-      );
-      const safeName = String(filename || "download.mp4").replace(/[^a-zA-Z0-9._-]/g, "_");
-      const ext = safeName.split(".").pop().toLowerCase();
-      const contentType = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "m4a" ? "audio/mp4" : "video/mp4";
-      res.setHeader("Content-Type", contentType);
-      res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
-      const nodeStream = stream instanceof Readable ? stream : Readable.fromWeb(stream);
-      res.once("close", () => nodeStream.destroy());
-      nodeStream.on("error", (streamError) => res.destroy(streamError));
-      nodeStream.pipe(res);
-    } catch (err) {
-      res.status(502).json({ error: `TikTok download failed: ${err.message}` });
-    }
-    return;
-  }
-  if (source === "reddit") {
-    if (!sourceUrl) {
-      return res.status(400).json({ error: "Reddit source URL is required" });
-    }
-    try {
-      const stream = await reddit.download(
-        sourceUrl,
-        formatId,
-        mediaType,
-        { quality: validQuality(req.query.quality), metadata: req.query.metadata === "true" }
-      );
-      const safeName = String(filename || "download.mp4").replace(/[^a-zA-Z0-9._-]/g, "_");
-      const ext = safeName.split(".").pop().toLowerCase();
-      const contentType = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "png" ? "image/png" : ext === "m4a" ? "audio/mp4" : "video/mp4";
-      res.setHeader("Content-Type", contentType);
-      res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
-      const nodeStream = stream instanceof Readable ? stream : Readable.fromWeb(stream);
-      res.once("close", () => nodeStream.destroy());
-      nodeStream.on("error", (streamError) => res.destroy(streamError));
-      nodeStream.pipe(res);
-    } catch (err) {
-      res.status(502).json({ error: `Reddit download failed: ${err.message}` });
-    }
-    return;
-  }
+function pipeToResponse(req, res, source) {
+  const nodeStream = source instanceof Readable ? source : Readable.fromWeb(source);
+  pipeline(nodeStream, res, () => {});
+  req.on("close", () => nodeStream.destroy());
+}
 
-  if (source === "x") {
-    if (!sourceUrl) {
-      return res.status(400).json({ error: "X source URL is required" });
-    }
-    try {
-      const stream = await x.download(
-        sourceUrl,
-        formatId,
-        mediaType,
-        { quality: validQuality(req.query.quality), metadata: req.query.metadata === "true" }
-      );
-      const safeName = String(filename || "download.mp4").replace(/[^a-zA-Z0-9._-]/g, "_");
-      const ext = safeName.split(".").pop().toLowerCase();
-      const contentType = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "png" ? "image/png" : ext === "m4a" ? "audio/mp4" : "video/mp4";
-      res.setHeader("Content-Type", contentType);
-      res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
-      const nodeStream = stream instanceof Readable ? stream : Readable.fromWeb(stream);
-      res.once("close", () => nodeStream.destroy());
-      nodeStream.on("error", (streamError) => res.destroy(streamError));
-      nodeStream.pipe(res);
-    } catch (err) {
-      res.status(502).json({ error: `X download failed: ${err.message}` });
-    }
-    return;
-  }
-  if (source === "streamable") {
-    if (!sourceUrl) {
-      return res.status(400).json({ error: "Streamable source URL is required" });
-    }
-    try {
-      const stream = await streamable.download(
-        sourceUrl,
-        formatId,
-        mediaType,
-        { quality: validQuality(req.query.quality), metadata: req.query.metadata === "true" }
-      );
-      const safeName = String(filename || "download.mp4").replace(/[^a-zA-Z0-9._-]/g, "_");
-      const ext = safeName.split(".").pop().toLowerCase();
-      const contentType = ext === "m4a" ? "audio/mp4" : "video/mp4";
-      res.setHeader("Content-Type", contentType);
-      res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
-      const nodeStream = stream instanceof Readable ? stream : Readable.fromWeb(stream);
-      res.once("close", () => nodeStream.destroy());
-      nodeStream.on("error", (streamError) => res.destroy(streamError));
-      nodeStream.pipe(res);
-    } catch (err) {
-      res.status(502).json({ error: `streamable download failed: ${err.message}` });
-    }
-    return;
-  }
-  if (source === "soundcloud") {
-    if (!sourceUrl) {
-      return res.status(400).json({ error: "soundcloud source url is required" });
-    }
-    try {
-      const stream = await soundcloud.download(
-        sourceUrl,
-        formatId,
-        mediaType,
-        { quality: validQuality(req.query.quality), metadata: req.query.metadata === "true" }
-      );
-      const safeName = String(filename || "download.m4a").replace(/[^a-zA-Z0-9._-]/g, "_");
-      const ext = safeName.split(".").pop().toLowerCase();
-      const contentType = ext === "mp3" ? "audio/mpeg" : "audio/mp4";
-      res.setHeader("Content-Type", contentType);
-      res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
-      const nodeStream = stream instanceof Readable ? stream : Readable.fromWeb(stream);
-      res.once("close", () => nodeStream.destroy());
-      nodeStream.on("error", (streamError) => res.destroy(streamError));
-      nodeStream.pipe(res);
-    } catch (err) {
-      res.status(502).json({ error: `soundcloud download failed: ${err.message}` });
-    }
-    return;
-  }
+// stream a file from yt-dlp, or proxy a direct media url, to the browser.
+app.get("/api/download", downloadLimiter, async (req, res) => {
+  const query = req.query;
+  const str = (value) => (typeof value === "string" ? value : "");
+  const filename = sanitizeFilename(str(query.filename), "download");
+  const sourceId = str(query.source);
+  const options = { quality: validQuality(str(query.quality)), metadata: str(query.metadata) === "true" };
 
-  if (!url || typeof url !== "string") {
-    return res.status(400).json({ error: "url is required" });
+  if (activeDownloads >= config.maxActiveDownloads) {
+    res.setHeader("Retry-After", "10");
+    return sendError(res, 503, "this instance is busy right now. try again in a few seconds.");
   }
-
-  // refresh signed tiktok urls before downloading them.
-  let targetUrl = url;
-  let alternateUrls = [];
-  if (source === "tiktok" && sourceUrl) {
-    try {
-      const fresh = await tiktok.extract(sourceUrl);
-      const freshFormat = fresh.formats.find((format) => format.type === "video") || fresh.formats[0];
-      if (freshFormat?.url) {
-        targetUrl = freshFormat.url;
-        alternateUrls = freshFormat.alternates || [];
-      }
-    } catch {
-      // use the old url if refresh fails.
+  activeDownloads += 1;
+  let released = false;
+  const release = () => {
+    if (!released) {
+      released = true;
+      activeDownloads -= 1;
     }
-  }
-
-  let target;
-
-  let clientClosed = false;
-  try {
-    target = new URL(targetUrl);
-  } catch {
-    return res.status(400).json({ error: "invalid url" });
-  }
-
-  if (target.protocol !== "http:" && target.protocol !== "https:") {
-    return res.status(400).json({ error: "unsupported protocol" });
-  }
-  try {
-    await assertSafeMediaUrl(target);
-  } catch (err) {
-    return res.status(400).json({ error: `media URL rejected: ${err.message}` });
-  }
+  };
+  res.once("close", release);
 
   try {
-    const requestedExtension = String(filename || "").split(".").pop().toLowerCase();
-    const isTikTokCdn = /(^|\.)tiktokcdn(?:-[a-z0-9-]+)?\.com$/i.test(target.hostname) ||
-      /(^|\.)tiktok\.com$/i.test(target.hostname) ||
-      /(^|\.)tiktok(?:v|cdn|video|music)\.com$/i.test(target.hostname) ||
-      /(^|\.)ibytedtos\.com$/i.test(target.hostname) ||
-      /(^|\.)byteoversea\.com$/i.test(target.hostname);
-    const isYouTubeCdn = /(^|\.)googlevideo\.com$/i.test(target.hostname);
-    const youtubeClient = target.searchParams.get("c")?.toUpperCase();
-    const youtubeUserAgent =
-      youtubeClient === "IOS"
-        ? "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)"
-        : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
-    const mediaHeaders = {
-      "User-Agent": isYouTubeCdn ? youtubeUserAgent : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36",
-      Referer: isTikTokCdn ? "https://www.tiktok.com/" : isYouTubeCdn ? "https://www.youtube.com/" : "https://www.google.com/",
-      ...(isTikTokCdn ? { Origin: "https://www.tiktok.com" } : {}),
-      ...(isYouTubeCdn ? { Origin: "https://www.youtube.com" } : {}),
-      Accept: "video/*,audio/*,image/*,application/octet-stream;q=0.9,*/*;q=0.1",
-      ...((isTikTokCdn || isYouTubeCdn) && ["mp4", "m4a", "webm"].includes(requestedExtension) ? { Range: "bytes=0-" } : {}),
-    };
-    const controller = new AbortController();
-    res.once("close", () => {
-      clientClosed = true;
-      controller.abort();
-    });
-    let fetched = await fetchAllowedMedia(target, {
-      headers: mediaHeaders,
+    // direct media links (instagram) are proxied with an allowlist.
+    if (str(query.url)) {
+      await proxyDirect(req, res, str(query.url), filename);
+      return;
+    }
+
+    const service = getService(sourceId);
+    if (!service || typeof service.download !== "function") {
+      return sendError(res, 400, "unknown source.");
+    }
+    const mediaType = ["video", "audio", "av"].includes(str(query.mediaType)) ? str(query.mediaType) : "video";
+    const stream = await service.download(str(query.sourceUrl), str(query.formatId), mediaType, options);
+
+    res.setHeader("Content-Type", contentTypeFor(filename, mediaType === "audio" ? "audio/mp4" : "video/mp4"));
+    res.setHeader("Content-Disposition", contentDisposition(filename));
+    const estimate = Number(query.estimate);
+    if (Number.isFinite(estimate) && estimate > 0) res.setHeader("X-Toko-Estimated-Length", String(Math.round(estimate)));
+    pipeToResponse(req, res, stream);
+  } catch (error) {
+    const { error: message, detail } = friendlyError(error);
+    sendError(res, 502, message, detail);
+  }
+});
+
+async function proxyDirect(req, res, url, filename) {
+  const controller = new AbortController();
+  req.on("close", () => controller.abort());
+
+  let response;
+  try {
+    ({ response } = await safeFetch(url, mediaHosts, {
+      headers: { "User-Agent": BROWSER_UA, Accept: "video/*,audio/*,image/*,*/*;q=0.5", Referer: "https://www.instagram.com/" },
       signal: controller.signal,
+    }));
+  } catch (error) {
+    return sendError(res, 400, "this media link was rejected.", error.message);
+  }
+  if (!response.ok || !response.body) {
+    return sendError(res, 502, `the source answered with ${response.status}. the link may have expired, try again.`);
+  }
+  const upstreamType = (response.headers.get("content-type") || "").split(";")[0].trim();
+  if (!/^(video|audio|image)\//i.test(upstreamType) && upstreamType !== "application/octet-stream" && upstreamType !== "binary/octet-stream") {
+    response.body.cancel().catch(() => {});
+    return sendError(res, 502, "the source didn't return media.");
+  }
+  res.setHeader("Content-Type", /^(video|audio|image)\//i.test(upstreamType) ? upstreamType : contentTypeFor(filename));
+  res.setHeader("Content-Disposition", contentDisposition(filename));
+  const length = response.headers.get("content-length");
+  if (length && /^\d+$/.test(length)) res.setHeader("Content-Length", length);
+  pipeToResponse(req, res, response.body);
+}
+
+// thumbnails go through the server so the browser never talks to the
+// source directly.
+const MAX_THUMB_BYTES = 4 * 1024 * 1024;
+app.get("/api/thumb", thumbLimiter, async (req, res) => {
+  const url = typeof req.query.url === "string" ? req.query.url : "";
+  if (!url) return res.status(400).end();
+  try {
+    const { response } = await safeFetch(url, thumbnailHosts, {
+      headers: { "User-Agent": BROWSER_UA, Accept: "image/*" },
+      signal: AbortSignal.timeout(10000),
     });
-    let upstream = fetched.response;
-    target = fetched.target;
-
-    // try another signed tiktok url after a 403.
-    if (isTikTokCdn && upstream.status === 403) {
-      for (const alternateUrl of alternateUrls) {
-        let alternateTarget;
-        try {
-          alternateTarget = new URL(alternateUrl);
-        } catch {
-          continue;
-        }
-        let alternateResponse;
-        try {
-          const alternateFetch = await fetchAllowedMedia(alternateTarget, {
-            headers: mediaHeaders,
-            signal: controller.signal,
-          });
-          alternateResponse = alternateFetch.response;
-          alternateTarget = alternateFetch.target;
-        } catch {
-          continue;
-        }
-        if (alternateResponse.ok) {
-          target = alternateTarget;
-          upstream = alternateResponse;
-          break;
-        }
-      }
+    const type = (response.headers.get("content-type") || "").split(";")[0].trim();
+    if (!response.ok || !/^image\/(jpeg|png|webp|gif|avif)$/i.test(type)) {
+      response.body?.cancel().catch(() => {});
+      return res.status(502).end();
     }
-
-    // retry youtube without a range header after a 403.
-    if (isYouTubeCdn && upstream.status === 403) {
-      const retryHeaders = { ...mediaHeaders };
-      delete retryHeaders.Range;
-      retryHeaders["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
-      upstream = (await fetchAllowedMedia(target, {
-        headers: retryHeaders,
-        signal: controller.signal,
-      })).response;
-    }
-
-    if (isTikTokCdn && upstream.status === 403) {
-      const retryHeaders = { ...mediaHeaders };
-      delete retryHeaders.Range;
-      retryHeaders["Accept-Encoding"] = "identity";
-      retryHeaders.Origin = "https://www.tiktok.com";
-      upstream = (await fetchAllowedMedia(target, {
-        headers: retryHeaders,
-        signal: controller.signal,
-      })).response;
-    }
-
-    if (!upstream.ok || !upstream.body) {
-      return res
-        .status(502)
-        .json({ error: `upstream returned ${upstream.status}` });
-    }
-
-    let contentType =
-      upstream.headers.get("content-type") ||
-      (isTikTokCdn && requestedExtension === "mp4" ? "video/mp4" : "application/octet-stream");
-
-    // resolve json wrappers that contain a media url.
-    if (/application\/json/i.test(contentType)) {
-      const body = await upstream.text();
-      let resolvedMedia = false;
-      try {
-        const parsed = JSON.parse(body);
-        const urls = [];
-        const collectUrls = (value) => {
-          if (typeof value === "string" && /^https?:\/\//i.test(value)) urls.push(value);
-          else if (Array.isArray(value)) value.forEach(collectUrls);
-          else if (value && typeof value === "object") Object.values(value).forEach(collectUrls);
-        };
-        collectUrls(parsed);
-        const mediaUrl = urls.find((value) => /(?:\/video\/|\.(?:mp4|webm|mov)(?:[?#]|$))/i.test(value));
-        if (mediaUrl) {
-          upstream = (await fetchAllowedMedia(mediaUrl, {
-            headers: {
-              "User-Agent": "Mozilla/5.0",
-              Referer: "https://www.tiktok.com/",
-              Accept: "video/*,audio/*,*/*;q=0.1",
-            },
-            signal: controller.signal,
-          })).response;
-          contentType = upstream.headers.get("content-type") || "application/octet-stream";
-          resolvedMedia = true;
-        }
-      } catch {
-        // keep the original response and use the normal error path.
-      }
-      if (!resolvedMedia) {
-        return res.status(502).json({ error: "upstream returned JSON instead of media bytes" });
-      }
-    }
-
-    if (!upstream.ok || !upstream.body) {
-      return res.status(502).json({ error: `upstream returned ${upstream.status}` });
-    }
-
-    const contentLength = upstream.headers.get("content-length");
-
-    const safeName = String(filename || "download").replace(
-      /[^a-zA-Z0-9._-]/g,
-      "_"
-    );
-
-    // keep media files from being saved as json.
-    const extensionType = {
-      mp4: "video/mp4",
-      m4a: "audio/mp4",
-      jpg: "image/jpeg",
-      jpeg: "image/jpeg",
-      png: "image/png",
-      webm: "video/webm",
-    }[safeName.split(".").pop().toLowerCase()];
-    if (extensionType && /^(application\/json|application\/octet-stream)$/i.test(contentType.split(";")[0])) {
-      contentType = extensionType;
-    }
-
-    res.setHeader("Content-Type", contentType);
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${safeName}"`
-    );
-
-    if (contentLength) {
-      res.setHeader("Content-Length", contentLength);
-    }
-
-    // stream the response to avoid buffering the whole file.
-    Readable.fromWeb(upstream.body).pipe(res);
-  } catch (err) {
-    if (clientClosed) return;
-    if (res.headersSent) return res.destroy(err);
-    res.status(502).json({
-      error: `download failed: ${err.message}`,
-    });
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length > MAX_THUMB_BYTES) return res.status(502).end();
+    res.setHeader("Content-Type", type);
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.end(buffer);
+  } catch {
+    res.status(502).end();
   }
 });
 
-const PORT = process.env.PORT || 3000;
+app.use("/api", (req, res) => res.status(404).json({ error: "not found.", code: "not_found" }));
 
-const dim = (text) => `\x1b[2m${text}\x1b[0m`;
-
-const lines = [
-  "(\\_/)",
-  "(o.o)",
-  "(> <)",
-  "",
-  `toko running on http://localhost:${PORT}`,
-  ``,
-  dim("<3 from atmoss"),
-  dim("join the discord: https://discord.gg/AGd3PgxwMA"),
-];
-
-const width = process.stdout.columns || 80;
-
-const visibleLength = (text) =>
-  text.replace(/\x1b\[[0-9;]*m/g, "").length;
-
-const center = (text) => {
-  const padding = Math.max(
-    0,
-    Math.floor((width - visibleLength(text)) / 2)
-  );
-
-  return " ".repeat(padding) + text;
-};
+// malformed json and other errors in middleware.
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err.type === "entity.parse.failed" || err.type === "entity.too.large") {
+    return res.status(400).json({ error: "the request body is invalid.", code: "invalid_body" });
+  }
+  res.status(500).json({ error: "something went wrong on the server.", code: "internal" });
+});
 
 if (require.main === module) {
-  app.listen(PORT, () => {
-    console.log(lines.map(center).join("\n"));
+  app.listen(config.port, () => {
+    const dim = (text) => `\x1b[2m${text}\x1b[0m`;
+    console.log(
+      [
+        "(\\_/)",
+        "(o.o)  toko " + config.version,
+        "(> <)  http://localhost:" + config.port,
+        "",
+        dim("<3 from atmoss · https://discord.gg/AGd3PgxwMA"),
+      ].join("\n")
+    );
   });
 }
 
