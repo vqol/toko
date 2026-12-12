@@ -23,6 +23,19 @@ const STREAM_HEADERS = {
   referer: "https://www.youtube.com/",
 };
 
+// TOKO_YTDLP_PROXY covers youtube's api too, so a proxy alone (no cookies)
+// gets around a blocked server ip. http(s) proxies only.
+let dispatcher;
+function proxyFetch(input, init = {}) {
+  const proxy = process.env.TOKO_YTDLP_PROXY;
+  if (!proxy || !/^https?:\/\//i.test(proxy)) return fetch(input, init);
+  if (!dispatcher) {
+    const { ProxyAgent } = require("undici");
+    dispatcher = new ProxyAgent(proxy);
+  }
+  return fetch(input, { ...init, dispatcher });
+}
+
 let client = null;
 let clientCreatedAt = 0;
 let clientPending = null;
@@ -33,7 +46,7 @@ async function getClient() {
     clientPending = (async () => {
       const { Innertube, Log } = await import("youtubei.js");
       Log.setLevel(Log.Level.NONE);
-      const created = await Innertube.create({ retrieve_player: false });
+      const created = await Innertube.create({ retrieve_player: false, fetch: proxyFetch });
       client = created;
       clientCreatedAt = Date.now();
       return created;
@@ -188,7 +201,7 @@ async function* readChunks(url, size, signal) {
     let response;
     for (let attempt = 0; ; attempt += 1) {
       try {
-        response = await fetch(url, { headers: { ...STREAM_HEADERS, range: `bytes=${read}-${end}` }, signal });
+        response = await proxyFetch(url, { headers: { ...STREAM_HEADERS, range: `bytes=${read}-${end}` }, signal });
         if (response.status === 206 || response.status === 200) break;
         response.body?.cancel().catch(() => {});
         throw new Error(`googlevideo answered ${response.status}`);

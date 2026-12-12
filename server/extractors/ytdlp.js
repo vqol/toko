@@ -73,7 +73,7 @@ function formatYtdlpError(errorText) {
     .join("\n");
   if (!/sign in to confirm|not a bot/i.test(cleaned)) return cleaned;
   const hint = process.env.VERCEL
-    ? "operator hint: youtube rejected the vercel ip. set TOKO_YTDLP_COOKIES_BASE64 and TOKO_YTDLP_PROXY (same network as the cookies), then redeploy."
+    ? "operator hint: youtube rejected the vercel ip. set TOKO_YTDLP_PROXY to a residential http proxy (cookies optional), then redeploy."
     : "operator hint: export fresh youtube cookies or set TOKO_YTDLP_PROXY.";
   return `${cleaned}\n\n${hint}`;
 }

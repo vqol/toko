@@ -11,7 +11,7 @@ youtube videos use youtube's own api first and need none of these. they apply to
 | `TOKO_YTDLP_COOKIES_BASE64` | base64 of a netscape-format cookie export. fixes youtube's "sign in to confirm you're not a bot" on server ips. |
 | `TOKO_YTDLP_COOKIES_CONTENT` | the same cookie export as plain text, if your host handles multi-line values. |
 | `TOKO_YTDLP_COOKIES` | path to a cookie file on disk. |
-| `TOKO_YTDLP_PROXY` | proxy url for yt-dlp. use the same network the cookies came from. |
+| `TOKO_YTDLP_PROXY` | proxy url for yt-dlp and youtube's api. a residential proxy alone, without cookies, gets youtube working on a blocked server ip. youtube's api path takes http(s) proxies only. |
 | `TOKO_YTDLP_BROWSER` | `chrome`, `firefox` or `brave`: read cookies straight from a local browser. ignored on vercel. |
 | `TOKO_YTDLP_IMPERSONATE` | a yt-dlp impersonation target for tiktok, such as `chrome`. needs curl_cffi installed. |
 | `TOKO_YTDLP_JS_RUNTIME` | javascript runtime yt-dlp uses for youtube. default `node`. |
