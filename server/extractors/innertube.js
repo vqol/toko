@@ -8,7 +8,9 @@ const { spawn } = require("child_process");
 const { PassThrough, Readable } = require("stream");
 const { ffmpegPath } = require("./ytdlp");
 
-const CLIENT = "IOS";
+// both app clients hand out direct urls without a po token. visionos is the
+// backup for when youtube puts ios behind the bot check on this ip.
+const CLIENTS = ["IOS", "VISIONOS"];
 const REFRESH_MS = 15 * 60 * 1000;
 const CHUNK_SIZE = 8 * 1000 * 1000;
 const STARTUP_TIMEOUT_MS = 45000;
@@ -47,10 +49,25 @@ async function getClient() {
 class ContentError extends Error {}
 
 async function getInfo(videoId) {
+  let lastError;
+  for (const name of CLIENTS) {
+    try {
+      return await getInfoWith(videoId, name);
+    } catch (error) {
+      if (error instanceof ContentError) throw error;
+      lastError = error;
+      // a blocked session can stay blocked; start the next one fresh.
+      if (/bot|too many/i.test(error.message)) client = null;
+    }
+  }
+  throw lastError;
+}
+
+async function getInfoWith(videoId, name) {
   const yt = await getClient();
   let info;
   try {
-    info = await yt.getBasicInfo(videoId, { client: CLIENT });
+    info = await yt.getBasicInfo(videoId, { client: name });
   } catch (error) {
     let reason = "";
     try {
